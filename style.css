@@ -60,3 +60,29 @@ th, td { overflow-wrap: break-word; }
 .check-row{display:flex;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid #334155}
 #price-chart{width:100%;height:auto;background:#0f172a;border:1px solid #334155;border-radius:12px}
 @media(max-width:700px){.bar-label{width:88px;font-size:11px}.stat-value{font-size:19px}}
+
+/* Millennium Gold + Shadow Purple theme */
+body{background:radial-gradient(1000px 600px at 50% -10%,#4c1d95 0%,#1e1033 45%,#0b0618 100%);color:#f5f0ff;min-height:100vh}
+header{background:linear-gradient(90deg,#12081f,#4c1d95,#b45309);border-bottom:3px solid #f59e0b;border-radius:0 0 18px 18px;box-shadow:0 10px 30px rgba(245,158,11,.35)}
+header h1{color:#fde68a;text-shadow:0 0 18px rgba(245,158,11,.8);letter-spacing:.5px}
+header p,.muted{color:#ddd6fe}
+.card{background:linear-gradient(160deg,#22113f,#150a2a);border:2px solid #f59e0b;border-radius:16px;box-shadow:0 0 0 1px #7c3aed,8px 8px 0 rgba(124,58,237,.55)}
+.card h2,.card h3{color:#fbbf24}
+label{color:#ede9fe;font-weight:600}
+input,select{background:#1e1033;color:#fff;border:2px solid #7c3aed}
+input:focus,select:focus{outline:3px solid #f59e0b;border-color:#fde68a}
+button{background:linear-gradient(90deg,#b45309,#f59e0b,#fde68a);color:#1c0a00;box-shadow:0 4px 16px rgba(245,158,11,.5)}
+button:hover{background:linear-gradient(90deg,#7c3aed,#a855f7);color:#fff}
+button.secondary{background:#2e1065;color:#fde68a;border:1px solid #a855f7}
+button.secondary:hover{background:#4c1d95;color:#fff}
+th{background:linear-gradient(90deg,#12081f,#4c1d95);color:#fde68a}
+th,td{border-bottom:1px solid #4c1d95}
+tbody tr:nth-child(even){background:rgba(124,58,237,.12)}
+tbody tr:hover{background:rgba(245,158,11,.14)}
+.stat{background:linear-gradient(145deg,#2e1065,#92400e);border-color:#fde68a;box-shadow:0 6px 18px rgba(168,85,247,.4)}
+.bar-track{background:#1e1033;border-color:#a855f7}
+.bar{background:linear-gradient(90deg,#7c3aed,#f59e0b,#fde68a)}
+.thumb{border-color:#fde68a;box-shadow:0 0 12px rgba(245,158,11,.55);transition:transform .15s,box-shadow .15s}
+.thumb:hover{transform:scale(1.12) rotate(-2deg);box-shadow:0 0 22px rgba(168,85,247,.9),0 0 12px rgba(245,158,11,.9)}
+#price-chart{background:#12081f;border-color:#7c3aed}
+footer{color:#c4b5fd;font-weight:600}
