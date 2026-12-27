@@ -19,3 +19,23 @@ th, td { text-align: left; padding: 10px; border-bottom: 1px solid #334155; }
 .on { background: #14532d; color: #bbf7d0; }
 .off { background: #7f1d1d; color: #fecaca; }
 @media (max-width: 640px) { th:nth-child(4), td:nth-child(4) { display: none; } }
+
+/* Mobile: keep the table inside the card */
+.card { overflow: hidden; }
+table { table-layout: fixed; }
+th, td { overflow-wrap: break-word; }
+@media (max-width: 700px) {
+  header, main, footer { padding: 14px; }
+  .card { padding: 16px; }
+  th, td { padding: 8px 6px; font-size: 14px; }
+  /* Hide Set, Rarity, Paid, Gain/Loss on phones — Card, Qty, Value, Actions stay */
+  th:nth-child(2), td:nth-child(2),
+  th:nth-child(3), td:nth-child(3),
+  th:nth-child(5), td:nth-child(5),
+  th:nth-child(7), td:nth-child(7) { display: none; }
+  th:nth-child(1), td:nth-child(1) { width: 42%; }
+  th:nth-child(4), td:nth-child(4) { width: 12%; }
+  th:nth-child(6), td:nth-child(6) { width: 22%; }
+  th:nth-child(8), td:nth-child(8) { width: 24%; }
+  td button { display: block; width: 100%; margin-bottom: 6px; }
+}
