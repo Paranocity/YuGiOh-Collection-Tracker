@@ -3,9 +3,18 @@ const SAMPLE = [
   { id: 2, name: "Injection Fairy Lily", setCode: "RP02-EN065", rarity: "Ultra Rare", quantity: 1, paid: 0, value: 399.80 },
   { id: 3, name: "Helpoemer", setCode: "RP02-EN074", rarity: "Ultra Rare", quantity: 1, paid: 0, value: 350.00 },
   { id: 4, name: "Tyrant Dragon", setCode: "RP02-EN056", rarity: "Ultra Rare", quantity: 1, paid: 0, value: 169.00 },
+  // Sample cards below show a fuller collection — edit or delete them and add your own.
+  { id: 5, name: "Dark Magician", setCode: "LOB-EN005", rarity: "Ultra Rare", quantity: 1, paid: 45.00, value: 85.00 },
+  { id: 6, name: "Dark Magician Girl", setCode: "MFC-EN000", rarity: "Secret Rare", quantity: 1, paid: 60.00, value: 120.00 },
+  { id: 7, name: "Red-Eyes Black Dragon", setCode: "LOB-EN070", rarity: "Ultra Rare", quantity: 1, paid: 30.00, value: 65.00 },
+  { id: 8, name: "Exodia the Forbidden One", setCode: "LOB-EN124", rarity: "Ultra Rare", quantity: 1, paid: 25.00, value: 55.00 },
+  { id: 9, name: "Ash Blossom & Joyous Spring", setCode: "MACR-EN036", rarity: "Secret Rare", quantity: 3, paid: 18.00, value: 24.50 },
+  { id: 10, name: "Monster Reborn", setCode: "LOB-EN118", rarity: "Ultra Rare", quantity: 2, paid: 8.00, value: 15.00 },
+  { id: 11, name: "Pot of Greed", setCode: "LOB-EN119", rarity: "Rare", quantity: 1, paid: 5.00, value: 12.00 },
+  { id: 12, name: "Kuriboh", setCode: "MRD-EN071", rarity: "Super Rare", quantity: 2, paid: 3.50, value: 7.25 },
 ];
 
-const KEY = "yugioh-collection";
+const KEY = "yugioh-collection-v2";
 let cards = load();
 const $ = (id) => document.getElementById(id);
 const form = $("card-form");
