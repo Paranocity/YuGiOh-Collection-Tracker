@@ -779,6 +779,7 @@ test("gallery art-stack overlaps and clips (no double images)", () => {
   assert.match(css, /\.art-stack > img \{[^}]*position: absolute; inset: 0;/s);
   assert.match(css, /\.gallery-card \{ min-width: 0; overflow: hidden; \}/);
   const app = read2("app.js");
+  assert.ok(app.includes(":not(.art-stack > .thumb-placeholder)"), "lookup must skip art-stack placeholders");
   assert.equal(app.includes("placeholderHTML(card.name, cls)"), false,
     "placeholder must not carry the img sizing class");
 });

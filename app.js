@@ -782,7 +782,7 @@ function thumbHTML(card, { button = true, cls = "thumb", eager = false } = {}) {
 const imgLookupQueue = [], imgLookupActive = new Set(), imgLookupFailed = new Set();
 function queueUnknownImages() {
   if (typeof document === "undefined") return;
-  document.querySelectorAll(".thumb-placeholder[data-img-name]").forEach((el) => {
+  document.querySelectorAll(".thumb-placeholder[data-img-name]:not(.art-stack > .thumb-placeholder)").forEach((el) => {
     const name = el.dataset.imgName;
     if (!name) return;
     if (imgLookupFailed.has(name)) { el.classList.remove("is-loading"); return; }
@@ -819,7 +819,7 @@ function pumpImageQueue() {
       .then((url) => {
         state.imgCache[name] = url;
         store.set(KEYS.imgCache, state.imgCache);
-        document.querySelectorAll(`.thumb-placeholder[data-img-name="${CSS.escape(name)}"]`).forEach((el) => {
+        document.querySelectorAll(`.thumb-placeholder[data-img-name="${CSS.escape(name)}"]:not(.art-stack > .thumb-placeholder)`).forEach((el) => {
           const img = document.createElement("img");
           // Keep the sizing the placeholder had in this context.
           img.className = el.closest(".hero-spotlight") ? "hero-img"
@@ -834,7 +834,7 @@ function pumpImageQueue() {
         imgLookupFailed.add(name);
         // Lookup settled with no art: stop shimmering, keep the
         // initials + name tile as the permanent fallback.
-        document.querySelectorAll(`.thumb-placeholder[data-img-name="${CSS.escape(name)}"]`)
+        document.querySelectorAll(`.thumb-placeholder[data-img-name="${CSS.escape(name)}"]:not(.art-stack > .thumb-placeholder)`)
           .forEach((el) => el.classList.remove("is-loading"));
       })
       .finally(() => { imgLookupActive.delete(name); pumpImageQueue(); });
