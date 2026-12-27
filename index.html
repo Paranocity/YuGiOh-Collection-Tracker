@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yu-Gi-Oh! Collection Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Yu-Gi-Oh! Collection Tracker</h1>
+  <p>Track your cards, what you paid, what they're worth now, and your total gain or loss.</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2 id="form-title">Add Card</h2>
+    <form id="card-form">
+      <input type="hidden" id="card-id">
+      <label>Card name
+        <input id="name" required placeholder="e.g. Blue-Eyes White Dragon">
+      </label>
+      <label>Set code
+        <input id="set-code" placeholder="e.g. 20AP-JP000">
+      </label>
+      <label>Rarity
+        <select id="rarity">
+          <option>Common</option>
+          <option>Rare</option>
+          <option>Super Rare</option>
+          <option>Ultra Rare</option>
+          <option>Secret Rare</option>
+          <option>Ghost Rare</option>
+          <option>Other</option>
+        </select>
+      </label>
+      <label>Quantity
+        <input id="quantity" type="number" min="1" step="1" value="1" required>
+      </label>
+      <label>Paid each ($)
+        <input id="paid" type="number" step="0.01" min="0" placeholder="0.00">
+      </label>
+      <label>Value each ($)
+        <input id="value" type="number" step="0.01" min="0" required placeholder="0.00">
+      </label>
+      <div class="row">
+        <button type="submit" id="save-btn">Add Card</button>
+        <button type="button" id="cancel-btn" class="secondary" hidden>Cancel Edit</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="row space">
+      <h2>My Collection <span id="count"></span></h2>
+      <div class="row">
+        <button id="export-btn" class="secondary">Export CSV</button>
+        <button id="reset-btn" class="secondary">Reset Sample Data</button>
+      </div>
+    </div>
+    <div class="row">
+      <input id="search" placeholder="Search name, set code, or rarity...">
+      <select id="sort">
+        <option value="value-desc">Sort: Highest value</option>
+        <option value="value-asc">Sort: Lowest value</option>
+        <option value="name">Sort: Name A-Z</option>
+        <option value="gain-desc">Sort: Biggest gain</option>
+      </select>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Card</th><th>Set</th><th>Rarity</th><th>Qty</th><th>Paid</th><th>Value</th><th>Gain/Loss</th><th>Actions</th></tr>
+      </thead>
+      <tbody id="cards-body"></tbody>
+    </table>
+    <p id="empty" hidden>No cards match. Add one above or clear your search.</p>
+    <p class="muted" id="summary"></p>
+  </section>
+</main>
+
+<footer><p>Built by Binyam Dirar — Yu-Gi-Oh! collector.</p></footer>
+<script src="app.js"></script>
+</body>
+</html>
