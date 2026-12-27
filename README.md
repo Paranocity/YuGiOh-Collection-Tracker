@@ -49,14 +49,17 @@ dashboard:
 - Live search (debounced), rarity filter, flag filter (trade, sale,
   banlist-flagged, in profit, under water), and 7 sort orders
 - Table and gallery views (remembered between visits), quantity steppers
-- Local card art from `images/` with YGOPRODeck fallback; unknown cards are
-  looked up via the free YGOPRODeck API and cached
+- Card art loads directly from YGOPRODeck (remote-first — there is no
+  local `images/` folder in this repo); unknown cards are looked up via
+  the free YGOPRODeck API and cached, and a styled card-back tile shows
+  if art can't load
 - CSV export and import (proper quoted-CSV parsing, flexible headers,
   undoable), reset-to-sample with undo, delete with undo
 
 ### Deck & Wishlist
-- Deck builder with 40–60 legality meter, banlist violation warnings
-  (Forbidden/Limited/max-3), estimated deck value, rarity mix, copy-count
+- Deck builder with 40–60 size meter, partial-banlist violation warnings
+  (Forbidden/Limited/max-3, from a small hardcoded list — not the full
+  official banlist), estimated deck value, rarity mix, copy-count
   histogram, copy/download deck list
 - Wishlist with target prices, target total, "already owned" detection, and
   an **Acquired** flow that pre-fills the add-card form
@@ -72,7 +75,9 @@ dashboard:
   gallery/table, `?` shortcut panel, `Esc` close dialog
 - Responsive down to phones (no table overflow), accessible labels, focus
   states, ARIA tabs, reduced-motion support
-- Everything saves automatically in `localStorage`; nothing is uploaded
+- Everything saves automatically in `localStorage`; nothing is uploaded.
+  If a save fails (storage full/blocked), a persistent warning banner
+  prompts you to export a CSV backup instead of losing data silently
 
 ## Data & compatibility
 
@@ -98,8 +103,17 @@ python3 -m http.server 8000
 - `app.js` is organized into seed data → pure utilities → store →
   rendering → actions/events, with pure logic exportable for Node tests
   (`node --check app.js`, `require("./app.js")`)
-- Card images: local copies in `images/`, falling back to
-  `images.ygoprodeck.com`; unknown-card lookup via `db.ygoprodeck.com`
+- Card images: loaded directly from `images.ygoprodeck.com` (no local
+  `images/` folder in the repo); unknown-card lookup via
+  `db.ygoprodeck.com`
+- Tests: `node --test` (Node's built-in runner, zero dependencies);
+  CI runs `node --check app.js` and `node --test` on push/PR
+
+## License
+
+There is no LICENSE file in this repository, so no license is granted:
+all rights are reserved by default. Card artwork is loaded from
+YGOPRODeck and belongs to its respective owners.
 
 ## Author
 

@@ -130,15 +130,13 @@ const SAMPLE = [
   { id: 112, name: "Amazoness Swords Woman", setCode: "SHVI-EN027", rarity: "Common", quantity: 1, paid: 0.44, value: 0.70 },
 ];
 
-// Card art: local copies live in images/<id>.jpg; the YGOPRODeck URL
-// is kept as a fallback if a local file is ever missing.
+// Card art loads directly from YGOPRODeck (remote-first). There is no
+// local images/ folder in the repo, so trying one first only 404s on
+// the live site; if remote art fails, the styled placeholder shows.
 const IMG_MAP = {"Blue-Eyes White Dragon": "https://images.ygoprodeck.com/images/cards_small/89631139.jpg", "Injection Fairy Lily": "https://images.ygoprodeck.com/images/cards_small/79575620.jpg", "Helpoemer": "https://images.ygoprodeck.com/images/cards_small/76052811.jpg", "Tyrant Dragon": "https://images.ygoprodeck.com/images/cards_small/94568601.jpg", "Dark Magician": "https://images.ygoprodeck.com/images/cards_small/46986414.jpg", "Dark Magician Girl": "https://images.ygoprodeck.com/images/cards_small/38033121.jpg", "Red-Eyes Black Dragon": "https://images.ygoprodeck.com/images/cards_small/74677422.jpg", "Exodia the Forbidden One": "https://images.ygoprodeck.com/images/cards_small/33396948.jpg", "Ash Blossom & Joyous Spring": "https://images.ygoprodeck.com/images/cards_small/14558127.jpg", "Monster Reborn": "https://images.ygoprodeck.com/images/cards_small/83764719.jpg", "Pot of Greed": "https://images.ygoprodeck.com/images/cards_small/55144522.jpg", "Kuriboh": "https://images.ygoprodeck.com/images/cards_small/40640057.jpg", "Summoned Skull": "https://images.ygoprodeck.com/images/cards_small/70781052.jpg", "Celtic Guardian": "https://images.ygoprodeck.com/images/cards_small/91152256.jpg", "Gaia The Fierce Knight": "https://images.ygoprodeck.com/images/cards_small/6368038.jpg", "Curse of Dragon": "https://images.ygoprodeck.com/images/cards_small/28279543.jpg", "Mystical Elf": "https://images.ygoprodeck.com/images/cards_small/15025844.jpg", "Feral Imp": "https://images.ygoprodeck.com/images/cards_small/41392891.jpg", "Giant Soldier of Stone": "https://images.ygoprodeck.com/images/cards_small/13039848.jpg", "Beaver Warrior": "https://images.ygoprodeck.com/images/cards_small/32452818.jpg", "Silver Fang": "https://images.ygoprodeck.com/images/cards_small/90357090.jpg", "Mammoth Graveyard": "https://images.ygoprodeck.com/images/cards_small/40374923.jpg", "Great White": "https://images.ygoprodeck.com/images/cards_small/13429800.jpg", "Doma The Angel of Silence": "https://images.ygoprodeck.com/images/cards_small/16972957.jpg", "Ancient Elf": "https://images.ygoprodeck.com/images/cards_small/93221206.jpg", "Dragon Zombie": "https://images.ygoprodeck.com/images/cards_small/66672569.jpg", "Clown Zombie": "https://images.ygoprodeck.com/images/cards_small/92667214.jpg", "Armored Lizard": "https://images.ygoprodeck.com/images/cards_small/15480588.jpg", "Tiger Axe": "https://images.ygoprodeck.com/images/cards_small/49791927.jpg", "Griffore": "https://images.ygoprodeck.com/images/cards_small/53829412.jpg", "Torike": "https://images.ygoprodeck.com/images/cards_small/80813021.jpg", "Saggi the Dark Clown": "https://images.ygoprodeck.com/images/cards_small/66602787.jpg", "Dragon Piper": "https://images.ygoprodeck.com/images/cards_small/55763552.jpg", "Illusionist Faceless Mage": "https://images.ygoprodeck.com/images/cards_small/28546905.jpg", "Karbonala Warrior": "https://images.ygoprodeck.com/images/cards_small/54541900.jpg", "Rogue Doll": "https://images.ygoprodeck.com/images/cards_small/91939608.jpg", "Oscillo Hero": "https://images.ygoprodeck.com/images/cards_small/82065276.jpg", "Griggle": "https://images.ygoprodeck.com/images/cards_small/95744531.jpg", "Bone Mouse": "https://images.ygoprodeck.com/images/cards_small/21239280.jpg", "Dark Gray": "https://images.ygoprodeck.com/images/cards_small/9159938.jpg", "White Magical Hat": "https://images.ygoprodeck.com/images/cards_small/15150365.jpg", "Cannon Soldier": "https://images.ygoprodeck.com/images/cards_small/11384280.jpg", "Castle of Dark Illusions": "https://images.ygoprodeck.com/images/cards_small/62121.jpg", "Man-Eater Bug": "https://images.ygoprodeck.com/images/cards_small/54652250.jpg", "Trap Hole": "https://images.ygoprodeck.com/images/cards_small/4206964.jpg", "Two-Pronged Attack": "https://images.ygoprodeck.com/images/cards_small/83887306.jpg", "De-Spell": "https://images.ygoprodeck.com/images/cards_small/19159413.jpg", "Remove Trap": "https://images.ygoprodeck.com/images/cards_small/51482758.jpg", "Dark Hole": "https://images.ygoprodeck.com/images/cards_small/53129443.jpg", "Raigeki": "https://images.ygoprodeck.com/images/cards_small/12580477.jpg", "Change of Heart": "https://images.ygoprodeck.com/images/cards_small/4031928.jpg", "Swords of Revealing Light": "https://images.ygoprodeck.com/images/cards_small/72302403.jpg", "Mirror Force": "https://images.ygoprodeck.com/images/cards_small/44095762.jpg", "Magic Jammer": "https://images.ygoprodeck.com/images/cards_small/77414722.jpg", "Seven Tools of the Bandit": "https://images.ygoprodeck.com/images/cards_small/3819470.jpg", "Horn of Heaven": "https://images.ygoprodeck.com/images/cards_small/98069388.jpg", "Tribute to the Doomed": "https://images.ygoprodeck.com/images/cards_small/79759861.jpg", "Soul Exchange": "https://images.ygoprodeck.com/images/cards_small/68005187.jpg", "Card Destruction": "https://images.ygoprodeck.com/images/cards_small/72892473.jpg", "Last Will": "https://images.ygoprodeck.com/images/cards_small/85602018.jpg", "Waboku": "https://images.ygoprodeck.com/images/cards_small/12607053.jpg", "Reinforcements": "https://images.ygoprodeck.com/images/cards_small/17814387.jpg", "Stim-Pack": "https://images.ygoprodeck.com/images/cards_small/83225447.jpg", "Malevolent Nuzzler": "https://images.ygoprodeck.com/images/cards_small/99597615.jpg", "Violet Crystal": "https://images.ygoprodeck.com/images/cards_small/15052462.jpg", "Book of Secret Arts": "https://images.ygoprodeck.com/images/cards_small/91595718.jpg", "Dragon Treasure": "https://images.ygoprodeck.com/images/cards_small/1435851.jpg", "Laser Cannon Armor": "https://images.ygoprodeck.com/images/cards_small/77007920.jpg", "Insect Armor with Laser Cannon": "https://images.ygoprodeck.com/images/cards_small/3492538.jpg", "Elf's Light": "https://images.ygoprodeck.com/images/cards_small/39897277.jpg", "Beast Fangs": "https://images.ygoprodeck.com/images/cards_small/46009906.jpg", "Steel Shell": "https://images.ygoprodeck.com/images/cards_small/2370081.jpg", "Vile Germs": "https://images.ygoprodeck.com/images/cards_small/39774685.jpg", "Black Pendant": "https://images.ygoprodeck.com/images/cards_small/65169794.jpg", "Silver Bow and Arrow": "https://images.ygoprodeck.com/images/cards_small/1557499.jpg", "Horn of Light": "https://images.ygoprodeck.com/images/cards_small/38552107.jpg", "Horn of the Unicorn": "https://images.ygoprodeck.com/images/cards_small/64047146.jpg", "Jinzo": "https://images.ygoprodeck.com/images/cards_small/77585513.jpg", "Buster Blader": "https://images.ygoprodeck.com/images/cards_small/78193831.jpg", "Black Luster Soldier": "https://images.ygoprodeck.com/images/cards_small/5405694.jpg", "Magician of Black Chaos": "https://images.ygoprodeck.com/images/cards_small/30208479.jpg", "Relinquished": "https://images.ygoprodeck.com/images/cards_small/64631466.jpg", "Thousand-Eyes Restrict": "https://images.ygoprodeck.com/images/cards_small/63519819.jpg", "Dark Necrofear": "https://images.ygoprodeck.com/images/cards_small/31829185.jpg", "Dark Ruler Ha Des": "https://images.ygoprodeck.com/images/cards_small/53982768.jpg", "Guardian Sphinx": "https://images.ygoprodeck.com/images/cards_small/40659562.jpg", "Barrel Dragon": "https://images.ygoprodeck.com/images/cards_small/81480461.jpg", "Machine King": "https://images.ygoprodeck.com/images/cards_small/46700124.jpg", "Perfectly Ultimate Great Moth": "https://images.ygoprodeck.com/images/cards_small/48579379.jpg", "Gate Guardian": "https://images.ygoprodeck.com/images/cards_small/25833572.jpg", "Kazejin": "https://images.ygoprodeck.com/images/cards_small/62340868.jpg", "Suijin": "https://images.ygoprodeck.com/images/cards_small/98434877.jpg", "Sanga of the Thunder": "https://images.ygoprodeck.com/images/cards_small/25955164.jpg", "Blue-Eyes Ultimate Dragon": "https://images.ygoprodeck.com/images/cards_small/23995346.jpg", "Five-Headed Dragon": "https://images.ygoprodeck.com/images/cards_small/99267150.jpg", "Dragon Master Knight": "https://images.ygoprodeck.com/images/cards_small/62873545.jpg", "Black Skull Dragon": "https://images.ygoprodeck.com/images/cards_small/11901678.jpg", "Meteor Black Dragon": "https://images.ygoprodeck.com/images/cards_small/90660762.jpg", "Twin-Headed Thunder Dragon": "https://images.ygoprodeck.com/images/cards_small/54752875.jpg", "Rabid Horseman": "https://images.ygoprodeck.com/images/cards_small/94905343.jpg", "Punished Eagle": "https://images.ygoprodeck.com/images/cards_small/74703140.jpg", "Skull Knight": "https://images.ygoprodeck.com/images/cards_small/2504891.jpg", "Zoa": "https://images.ygoprodeck.com/images/cards_small/24311372.jpg", "Metalzoa": "https://images.ygoprodeck.com/images/cards_small/50705071.jpg", "Harpie Lady": "https://images.ygoprodeck.com/images/cards_small/76812113.jpg", "Harpie's Pet Dragon": "https://images.ygoprodeck.com/images/cards_small/52040216.jpg", "Cyber Harpie Lady": "https://images.ygoprodeck.com/images/cards_small/80316585.jpg", "Elegant Egotist": "https://images.ygoprodeck.com/images/cards_small/90219263.jpg", "Harpie's Feather Duster": "https://images.ygoprodeck.com/images/cards_small/18144507.jpg", "Amazoness Swords Woman": "https://images.ygoprodeck.com/images/cards_small/94004268.jpg", "Master of Dragon Soldier": "https://images.ygoprodeck.com/images/cards_small/62873545.jpg", "Winged Dragon Guardian of the Fortress": "https://images.ygoprodeck.com/images/cards_small/87796900.jpg", "Winged Dragon, Guardian of the Fortress #1": "https://images.ygoprodeck.com/images/cards_small/87796900.jpg", "The Winged Dragon of Ra - Sphere Mode": "https://images.ygoprodeck.com/images/cards_small/10000080.jpg"};
-// Art files that exist only on YGOPRODeck (no local images/ copy), so
-// the browser goes straight to the remote URL instead of 404-ing first.
 // "Master of Dragon Soldier" is the anime/video-game name for Dragon
-// Master Knight (62873545, local copy exists); the Winged Dragon's
-// printed name is "Winged Dragon, Guardian of the Fortress #1".
-const REMOTE_ONLY_IMG = new Set(["87796900.jpg", "10000080.jpg"]);
+// Master Knight (62873545); the Winged Dragon's printed name is
+// "Winged Dragon, Guardian of the Fortress #1".
 // Names YGOPRODeck indexes under a different printed name.
 const NAME_ALIASES = {
   "Master of Dragon Soldier": "Dragon Master Knight",
@@ -266,8 +264,28 @@ const store = {
     try { const raw = storage?.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
     catch { return fallback; }
   },
-  set(key, value) { try { storage?.setItem(key, JSON.stringify(value)); } catch { /* full/blocked: keep app usable */ } },
+  /** Returns true only if the write actually landed. On failure the
+   *  app keeps running in memory, but the user is warned (see
+   *  showStorageWarning) instead of silently losing data on reload. */
+  set(key, value) {
+    try {
+      if (!storage) throw new Error("localStorage unavailable");
+      storage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch { showStorageWarning(); return false; }
+  },
 };
+
+/** Persistent, dismissible warning shown whenever a save fails
+ *  (quota full, private mode, blocked storage). Dismissing hides it
+ *  until the next failed write, which shows it again. The Export CSV
+ *  button in the banner is wired in bindEvents. No-op without a DOM
+ *  (Node tests), where store.set still reports failure via its return. */
+function showStorageWarning() {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById("storage-warning");
+  if (el) el.hidden = false;
+}
 
 let idCounter = 0;
 function normalizeCard(raw, fallbackId) {
@@ -343,12 +361,6 @@ function mappedImage(name) {
     || "";
 }
 function remoteImage(name) { return mappedImage(name) || state.imgCache[cleanName(name)] || ""; }
-function localImage(name) {
-  const remote = mappedImage(name);
-  if (!remote) return "";
-  const file = remote.split("/").pop();
-  return REMOTE_ONLY_IMG.has(file) ? "" : `images/${file}`;
-}
 /** "Master of Dragon Soldier" -> "MD"; skips filler words. */
 function cardInitials(name) {
   const words = cleanName(name).split(/[^A-Za-z0-9]+/)
@@ -363,10 +375,9 @@ function placeholderHTML(name, extraCls = "") {
     `<span class="ph-name">${escapeHtml(clean)}</span></span>`;
 }
 function thumbHTML(card, { button = true, cls = "thumb", eager = false } = {}) {
-  const local = localImage(card.name), remote = remoteImage(card.name);
-  const src = local || remote;
+  const src = remoteImage(card.name);
   const inner = src
-    ? `<img class="${cls}" src="${escapeHtml(src)}" ${local && remote ? `data-fallback="${escapeHtml(remote)}"` : ""}
+    ? `<img class="${cls}" src="${escapeHtml(src)}"
          data-img-name="${escapeHtml(cleanName(card.name))}" alt="${escapeHtml(cleanName(card.name))} card art" loading="${eager ? "eager" : "lazy"}"${eager ? ` fetchpriority="high"` : ""} decoding="async">`
     : placeholderHTML(card.name);
   return button
@@ -724,7 +735,7 @@ function renderDeckView() {
   const status = $("deck-status");
   if (!report.total) { status.textContent = "Deck is empty — add cards from your collection."; status.className = "deck-status warn"; }
   else if (report.violations.length) { status.textContent = `⚠ ${report.violations.join("; ")}`; status.className = "deck-status bad"; }
-  else if (report.legalSize) { status.textContent = "✓ Legal deck size, no banlist flags."; status.className = "deck-status ok"; }
+  else if (report.legalSize) { status.textContent = "✓ Legal deck size, no flags in the partial banlist — check the official list."; status.className = "deck-status ok"; }
   else { status.textContent = report.total < 40
       ? `${40 - report.total} more card${40 - report.total === 1 ? "" : "s"} to reach the 40-card minimum.`
       : `${report.total - 60} over the 60-card maximum.`; status.className = "deck-status warn"; }
@@ -1142,11 +1153,10 @@ function bindEvents() {
     if (event.target instanceof HTMLImageElement) event.target.classList.add("is-loaded");
   }, true);
 
-  // Broken local art -> remote fallback -> placeholder (no inline onerror)
+  // Broken remote art -> styled placeholder tile (no inline onerror)
   document.addEventListener("error", (event) => {
     const img = event.target;
     if (!(img instanceof HTMLImageElement)) return;
-    if (img.dataset.fallback && img.src !== img.dataset.fallback) { img.src = img.dataset.fallback; return; }
     const name = img.dataset.imgName || "Unknown card";
     const holder = document.createElement("span");
     holder.innerHTML = placeholderHTML(name,
@@ -1183,6 +1193,8 @@ function bindEvents() {
   $("view-gallery-btn").addEventListener("click", () => setViewMode("gallery"));
 
   $("export-btn").addEventListener("click", exportCSV);
+  $("storage-export-btn").addEventListener("click", exportCSV);
+  $("storage-warning-dismiss").addEventListener("click", () => { $("storage-warning").hidden = true; });
   $("ygo-import").addEventListener("change", (e) => {
     if (e.target.files[0]) importCSV(e.target.files[0]);
     e.target.value = "";
@@ -1310,5 +1322,5 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { SAMPLE, IMG_MAP, NAME_ALIASES, BANLIST, cleanName, imgKey, cardInitials, slug, num, money, signedMoney,
     escapeHtml, totalValue, totalPaid, gain, gainPct, banStatus, collectionTotals,
-    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards };
+    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS };
 }

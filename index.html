@@ -6,7 +6,7 @@
 <meta name="description" content="A Red-Eyes Black Dragon themed Yu-Gi-Oh! collection tracker: values, gains, deck building, wishlist and set insights.">
 <meta name="theme-color" content="#140606">
 <title>Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker</title>
-<link rel="icon" href="images/74677422.jpg">
+<link rel="icon" href="https://images.ygoprodeck.com/images/cards_small/74677422.jpg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -41,13 +41,25 @@
 
 <main id="main" class="page">
 
+  <!-- Shown by app.js whenever a localStorage save fails; dismissing
+       hides it until the next failed save. -->
+  <div class="storage-warning" id="storage-warning" role="alert" hidden>
+    <p><strong>Couldn't save to this browser.</strong> Storage is full or
+    blocked, so recent changes are only in memory and will be lost on
+    reload. Export a CSV backup now, then free up space or allow site data.</p>
+    <div class="storage-warning-actions">
+      <button type="button" class="btn btn-primary btn-small" id="storage-export-btn">Export CSV backup</button>
+      <button type="button" class="btn btn-ghost btn-small" id="storage-warning-dismiss">Dismiss</button>
+    </div>
+  </div>
+
   <!-- ============ DASHBOARD ============ -->
   <section id="view-dashboard" class="view" role="tabpanel" aria-labelledby="tab-dashboard">
     <div class="hero">
       <div class="hero-copy">
         <p class="eyebrow">Potential, unleashed</p>
         <h1>Your collection,<br><span class="ember-text">burning bright.</span></h1>
-        <p class="hero-sub">Track what you own, what you paid, and what it is worth now — with deck legality, wishlist targets and value insights in one vault.</p>
+        <p class="hero-sub">Track what you own, what you paid, and what it is worth now — with deck size and partial-banlist flags, wishlist targets and value insights in one vault.</p>
         <div class="hero-value">
           <span class="hero-value-label">Total collection value</span>
           <span class="hero-value-amount" id="hero-total">—</span>
