@@ -16,6 +16,8 @@ const {
   parsePrice, printingOptions, prefillFromPrinting,
   normalizeSearchResults, apiCacheGet, apiCachePut, API_CACHE_TTL_MS,
   priceForCard, buildPriceDiffs, applyPriceDiffs,
+  buildBackup, parseBackup, mergeBackupData, normalizeBackupData,
+  BACKUP_EXCLUDED_KEYS,
 } = require("../app.js");
 
 describe("collectionTotals", () => {
@@ -526,5 +528,164 @@ describe("storage + compatibility guards", () => {
     const urls = Object.values(IMG_MAP);
     assert.ok(urls.length > 0);
     assert.ok(urls.every((u) => u.startsWith("https://images.ygoprodeck.com/")));
+  });
+});
+
+describe("backup / restore", () => {
+  const sampleState = () => ({
+    cards: [
+      { id: 1, name: "Red-Eyes Black Dragon", setCode: "lob-en070", rarity: "Ultra Rare",
+        quantity: 2, paid: 40, value: 55.5, condition: "Near Mint", edition: "1st Edition",
+        forTrade: true, forSale: false, notes: "Binder 1",
+        valueUpdatedAt: "2026-12-27T00:00:00.000Z", valueSource: "YGOPRODeck set price (LOB-EN070)" },
+      { id: 7, name: "Kuriboh", setCode: "", rarity: "Common", quantity: 3, paid: 0, value: 1 },
+    ],
+    deck: ["Red-Eyes Black Dragon", "Red-Eyes Black Dragon", "Kuriboh"],
+    wishlist: [{ name: "Dark Magician", price: 25 }],
+    history: [
+      { date: "2026-12-26", value: 100, sample: true },
+      { date: "2026-12-27", value: 114 },
+    ],
+    prefs: { view: "gallery", sort: "name", tab: "collection" },
+  });
+
+  test("buildBackup wraps user-owned data in the versioned envelope", () => {
+    const backup = buildBackup(sampleState(), new Date("2026-12-27T12:00:00.000Z"));
+    assert.equal(backup.app, "red-eyes-vault");
+    assert.equal(backup.schemaVersion, 1);
+    assert.equal(backup.exportedAt, "2026-12-27T12:00:00.000Z");
+    assert.deepEqual(Object.keys(backup.data).sort(),
+      ["cards", "deck", "history", "prefs", "wishlist"]);
+    assert.equal(backup.data.cards[0].setCode, "LOB-EN070");   // normalized
+  });
+
+  test("regenerable caches are excluded, however the input is keyed", () => {
+    const caches = {
+      [KEYS.imgCache]: { Kuriboh: "https://images.ygoprodeck.com/x.jpg" },
+      [KEYS.banlist]: { format: "tcg", entries: { "pot of greed": "Forbidden" } },
+      [KEYS.apiCache]: { "fname:kuriboh": { at: 1, data: {} } },
+    };
+    assert.deepEqual(BACKUP_EXCLUDED_KEYS,
+      ["ygo-img-cache", "ygo-banlist-v1", "ygo-api-cache-v1"]);
+    // State-like input carrying cache fields:
+    const fromState = buildBackup({ ...sampleState(), imgCache: caches[KEYS.imgCache],
+      banlist: caches[KEYS.banlist], apiCache: caches[KEYS.apiCache] });
+    // Storage-keyed input (parsed localStorage) carrying the cache keys:
+    const fromStorage = buildBackup({
+      [KEYS.cards]: sampleState().cards, [KEYS.deck]: sampleState().deck,
+      [KEYS.wishlist]: sampleState().wishlist, [KEYS.history]: sampleState().history,
+      [KEYS.prefs]: sampleState().prefs, ...caches,
+    });
+    for (const backup of [fromState, fromStorage]) {
+      const json = JSON.stringify(backup);
+      for (const key of BACKUP_EXCLUDED_KEYS) assert.equal(json.includes(key), false, key);
+      assert.equal(backup.data.cards.length, 2);
+      assert.equal(backup.data.deck.length, 3);
+    }
+    assert.deepEqual(fromStorage.data, fromState.data);
+  });
+
+  test("round-trip: export -> wipe -> import restores identical normalized state", () => {
+    const original = normalizeBackupData(sampleState());
+    const json = JSON.stringify(buildBackup(sampleState(), "2026-12-27T12:00:00.000Z"));
+    let current = { cards: [], deck: [], wishlist: [], history: [],
+                    prefs: { view: "table", sort: "value-desc", tab: "dashboard" } };  // wiped
+    const result = parseBackup(json);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.errors, []);
+    current = result.data;   // replace import
+    assert.deepEqual(current, original);
+    // Preview counts + history date range for the import dialog.
+    assert.equal(result.preview.cards, 2);
+    assert.equal(result.preview.copies, 5);
+    assert.equal(result.preview.deck, 3);
+    assert.equal(result.preview.deckUnique, 2);
+    assert.equal(result.preview.wishlist, 1);
+    assert.equal(result.preview.history, 2);
+    assert.deepEqual(result.preview.dateRange, { from: "2026-12-26", to: "2026-12-27" });
+    assert.equal(result.preview.exportedAt, "2026-12-27T12:00:00.000Z");
+  });
+
+  test("wrong-app backups are rejected with no data to apply", () => {
+    const backup = buildBackup(sampleState());
+    backup.app = "some-other-app";
+    const result = parseBackup(JSON.stringify(backup));
+    assert.equal(result.ok, false);
+    assert.equal(result.data, undefined);
+    assert.equal(result.preview, null);
+    assert.match(result.errors[0], /Wrong app/);
+    assert.match(result.errors[0], /red-eyes-vault/);
+  });
+
+  test("future schema versions are rejected, current/older accepted", () => {
+    const backup = buildBackup(sampleState());
+    const future = parseBackup({ ...backup, schemaVersion: 2 });
+    assert.equal(future.ok, false);
+    assert.equal(future.data, undefined);
+    assert.match(future.errors[0], /schema version 2/);
+    assert.equal(parseBackup({ ...backup, schemaVersion: 1 }).ok, true);
+    assert.equal(parseBackup({ ...backup, schemaVersion: "1" }).ok, false);
+    assert.equal(parseBackup({ ...backup, schemaVersion: undefined }).ok, false);
+  });
+
+  test("malformed files are rejected: bad JSON, no data, wrong field types", () => {
+    assert.equal(parseBackup("{not json").ok, false);
+    assert.equal(parseBackup("[]").ok, false);
+    assert.equal(parseBackup(null).ok, false);
+    const noData = parseBackup({ app: "red-eyes-vault", schemaVersion: 1 });
+    assert.equal(noData.ok, false);
+    assert.match(noData.errors[0], /no data/);
+    const badCards = parseBackup({ app: "red-eyes-vault", schemaVersion: 1,
+      data: { cards: "lots" } });
+    assert.equal(badCards.ok, false);
+    assert.match(badCards.errors[0], /"cards" should be a list/);
+    // Missing optional sections default instead of failing.
+    const partial = parseBackup({ app: "red-eyes-vault", schemaVersion: 1,
+      data: { cards: [{ id: 3, name: "Kuriboh" }] } });
+    assert.equal(partial.ok, true);
+    assert.deepEqual(partial.data.deck, []);
+    assert.deepEqual(partial.data.wishlist, []);
+    assert.equal(partial.preview.dateRange, null);
+  });
+
+  test("import normalizes records and ignores cache keys inside data", () => {
+    const result = parseBackup({ app: "red-eyes-vault", schemaVersion: 1, data: {
+      [KEYS.cards]: [{ id: 1, name: " Kuriboh ", quantity: 0, value: -5 }],
+      [KEYS.imgCache]: { Kuriboh: "https://example.invalid/x.jpg" },
+      [KEYS.banlist]: { entries: {} },
+    }});
+    assert.equal(result.ok, true);
+    assert.equal(result.data.cards[0].name, "Kuriboh");
+    assert.equal(result.data.cards[0].quantity, 1);
+    assert.equal(result.data.cards[0].value, 0);
+    assert.equal(JSON.stringify(result.data).includes("example.invalid"), false);
+  });
+
+  test("merge dedupes cards by id (current wins) and unions the rest", () => {
+    const current = sampleState();
+    const incoming = {
+      cards: [
+        { id: 1, name: "Red-Eyes Black Dragon", value: 999 },   // dup id: skipped
+        { id: 9, name: "Dark Magician", quantity: 1, value: 30 }, // new: added
+      ],
+      deck: ["Kuriboh", "Kuriboh", "Dark Magician"],  // Kuriboh x2 beats current x1
+      wishlist: [{ name: "dark magician", price: 1 }, { name: "Blue-Eyes White Dragon", price: 50 }],
+      history: [{ date: "2026-12-27", value: 1 }, { date: "2026-12-28", value: 130 }],
+      prefs: { view: "table", sort: "value-desc", tab: "dashboard" },
+    };
+    const { data, added } = mergeBackupData(current, incoming);
+    assert.deepEqual(data.cards.map((c) => c.id), [1, 7, 9]);
+    assert.equal(data.cards[0].value, 55.5);        // current card kept, not 999
+    assert.equal(added.cards, 1);
+    assert.equal(added.skippedCards, 1);
+    assert.deepEqual([...data.deck].sort(),
+      ["Dark Magician", "Kuriboh", "Kuriboh", "Red-Eyes Black Dragon", "Red-Eyes Black Dragon"]);
+    assert.deepEqual(data.wishlist.map((w) => w.name),
+      ["Dark Magician", "Blue-Eyes White Dragon"]);  // case-insensitive dedupe
+    assert.equal(data.wishlist[0].price, 25);        // current price wins
+    assert.deepEqual(data.history.map((h) => [h.date, h.value]),
+      [["2026-12-26", 100], ["2026-12-27", 114], ["2026-12-28", 130]]);
+    assert.equal(data.prefs.view, "gallery");        // prefs stay current
+    assert.equal(current.cards.length, 2);           // inputs not mutated
   });
 });

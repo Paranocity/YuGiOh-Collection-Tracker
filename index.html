@@ -46,9 +46,10 @@
   <div class="storage-warning" id="storage-warning" role="alert" hidden>
     <p><strong>Couldn't save to this browser.</strong> Storage is full or
     blocked, so recent changes are only in memory and will be lost on
-    reload. Export a CSV backup now, then free up space or allow site data.</p>
+    reload. Export a backup now, then free up space or allow site data.</p>
     <div class="storage-warning-actions">
-      <button type="button" class="btn btn-primary btn-small" id="storage-export-btn">Export CSV backup</button>
+      <button type="button" class="btn btn-primary btn-small" id="storage-backup-btn">Export backup JSON</button>
+      <button type="button" class="btn btn-ghost btn-small" id="storage-export-btn">Export CSV</button>
       <button type="button" class="btn btn-ghost btn-small" id="storage-warning-dismiss">Dismiss</button>
     </div>
   </div>
@@ -130,6 +131,9 @@
         <button type="button" class="btn btn-ghost" id="export-btn">Export CSV</button>
         <label class="btn btn-ghost file-btn" for="ygo-import">Import CSV</label>
         <input id="ygo-import" type="file" accept=".csv,text/csv" class="visually-hidden">
+        <button type="button" class="btn btn-ghost" id="backup-export-btn">Export backup</button>
+        <label class="btn btn-ghost file-btn" for="backup-import">Import backup</label>
+        <input id="backup-import" type="file" accept=".json,application/json" class="visually-hidden">
         <button type="button" class="btn btn-ghost btn-danger-ghost" id="reset-btn">Reset sample data</button>
       </div>
     </div>
@@ -352,6 +356,32 @@
   <div class="form-actions">
     <button type="button" class="btn btn-primary" id="price-apply-all">Apply all</button>
     <button type="button" class="btn btn-ghost" id="price-close">Close without applying</button>
+  </div>
+</dialog>
+
+<dialog id="backup-dialog" class="dialog" aria-labelledby="backup-title">
+  <h3 id="backup-title">Import backup</h3>
+  <div id="backup-preview"></div>
+  <fieldset class="backup-choices" id="backup-choices">
+    <legend>How should this backup be applied?</legend>
+    <label class="backup-choice">
+      <input type="radio" name="backup-mode" value="replace" checked>
+      <span><strong>Replace everything</strong> — your current cards, deck,
+      wishlist, history and preferences become the backup's.</span>
+    </label>
+    <label class="backup-choice">
+      <input type="radio" name="backup-mode" value="merge">
+      <span><strong>Merge</strong> — add backup cards whose id isn't already
+      here (your existing cards win), and combine deck, wishlist and
+      history without duplicates. Preferences stay as they are.</span>
+    </label>
+    <p class="muted small">Either way, a backup of your current vault is
+    downloaded automatically before anything changes, so you can undo by
+    re-importing it.</p>
+  </fieldset>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" id="backup-confirm-btn">Import backup</button>
+    <button type="button" class="btn btn-ghost" id="backup-cancel-btn">Cancel</button>
   </div>
 </dialog>
 

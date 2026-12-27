@@ -453,6 +453,11 @@ tbody tr:hover { background: rgba(249, 115, 22, .1); }
 .shortcut-list > div { display: flex; gap: 16px; align-items: center; }
 .shortcut-list dt { min-width: 110px; }
 .shortcut-list dd { margin: 0; color: var(--text-2); }
+.backup-choices { border: 1px solid var(--border); border-radius: var(--radius-s); padding: 14px 16px; margin: 4px 0 8px; display: flex; flex-direction: column; gap: 12px; }
+.backup-choices[hidden] { display: none; }
+.backup-choices legend { font-weight: 700; color: var(--text-2); padding: 0 6px; }
+.backup-choice { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; color: var(--text-2); line-height: 1.45; }
+.backup-choice input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--crimson); flex: none; }
 .toast-region { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 300; display: flex; flex-direction: column; gap: 10px; align-items: center; width: min(480px, calc(100vw - 32px)); }
 .toast {
   display: flex; align-items: center; gap: 14px; width: 100%;

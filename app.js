@@ -492,6 +492,180 @@ function normalizeCards(list) {
   });
 }
 
+const normalizeDeck = (list) =>
+  Array.isArray(list) ? list.filter((n) => typeof n === "string" && n.trim()).map((n) => n.trim()) : [];
+const normalizeWishlist = (list) => Array.isArray(list)
+  ? list.filter((x) => x && typeof x === "object" && String(x.name || "").trim())
+        .map((x) => ({ name: String(x.name).trim(), price: Math.max(0, num(x.price)) }))
+  : [];
+/** Value-history points: [{date:"YYYY-MM-DD", value, sample?}]. */
+function normalizeHistory(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((h) => h && typeof h === "object" && /^\d{4}-\d{2}-\d{2}$/.test(String(h.date || ""))
+                   && Number.isFinite(Number(h.value)))
+    .map((h) => {
+      const point = { date: String(h.date), value: Number(h.value) };
+      if (h.sample) point.sample = true;
+      return point;
+    });
+}
+function normalizePrefs(raw) {
+  const prefs = Object.assign({ view: "table", sort: "value-desc", tab: "dashboard" },
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+  if (typeof prefs.view !== "string" || !prefs.view) prefs.view = "table";
+  if (typeof prefs.sort !== "string" || !prefs.sort) prefs.sort = "value-desc";
+  if (typeof prefs.tab !== "string" || !prefs.tab) prefs.tab = "dashboard";
+  return prefs;
+}
+
+/* ---------- Backup / restore (pure) ----------
+   Envelope: {app:"red-eyes-vault", schemaVersion:1, exportedAt,
+   data:{cards, deck, wishlist, history, prefs}}. Only user-owned
+   storage is exported (KEYS.cards/deck/wishlist/history/prefs,
+   parsed). Regenerable caches are excluded and never restored:
+   ygo-img-cache, ygo-banlist-v1, ygo-api-cache-v1 — they rebuild
+   themselves from YGOPRODeck, so carrying them would only bloat
+   the file and risk restoring stale prices/banlist data.
+   buildBackup accepts a state-like object ({cards, deck, ...}),
+   a storage-keyed map ({[KEYS.cards]: [...], ...}), or an
+   envelope; parseBackup also accepts storage-keyed `data`. */
+const BACKUP_APP = "red-eyes-vault";
+const BACKUP_SCHEMA_VERSION = 1;
+const BACKUP_INCLUDED_KEYS = [KEYS.cards, KEYS.deck, KEYS.wishlist, KEYS.history, KEYS.prefs];
+const BACKUP_EXCLUDED_KEYS = [KEYS.imgCache, KEYS.banlist, KEYS.apiCache];
+const BACKUP_FIELDS = ["cards", "deck", "wishlist", "history", "prefs"];
+
+function backupFieldSource(input) {
+  const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  // Envelope (or {data:{...}}) unwraps to its data payload.
+  const data = src.data && typeof src.data === "object" && !Array.isArray(src.data)
+    && (src.app !== undefined || src.schemaVersion !== undefined
+        || BACKUP_FIELDS.some((f) => f in src.data)
+        || BACKUP_INCLUDED_KEYS.some((k) => k in src.data))
+    ? src.data : src;
+  const pick = (field) => field in data ? data[field] : data[KEYS[field]];
+  return Object.fromEntries(BACKUP_FIELDS.map((f) => [f, pick(f)]));
+}
+/** Normalize a state-like / storage-keyed object to backup `data`. */
+function normalizeBackupData(input) {
+  const raw = backupFieldSource(input);
+  return {
+    cards: normalizeCards(Array.isArray(raw.cards) ? raw.cards : []),
+    deck: normalizeDeck(raw.deck),
+    wishlist: normalizeWishlist(raw.wishlist),
+    history: normalizeHistory(raw.history),
+    prefs: normalizePrefs(raw.prefs),
+  };
+}
+function buildBackup(input, now = new Date()) {
+  const at = now instanceof Date ? now : new Date(now);
+  return {
+    app: BACKUP_APP,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: Number.isFinite(at.getTime()) ? at.toISOString() : new Date().toISOString(),
+    data: normalizeBackupData(input),
+  };
+}
+function backupPreview(data, exportedAt = null) {
+  const dates = data.history.map((h) => h.date).sort();
+  return {
+    cards: data.cards.length,
+    copies: data.cards.reduce((s, c) => s + c.quantity, 0),
+    deck: data.deck.length,
+    deckUnique: new Set(data.deck).size,
+    wishlist: data.wishlist.length,
+    history: data.history.length,
+    totalValue: collectionTotals(data.cards).value,
+    exportedAt: exportedAt || null,
+    dateRange: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
+  };
+}
+/** Validate + normalize a backup (JSON string or parsed object).
+ *  Returns {ok, errors, preview, data?}; on any error ok=false and
+ *  no data is returned, so callers cannot half-apply a bad file. */
+function parseBackup(json) {
+  const fail = (errors) => ({ ok: false, errors, preview: null });
+  let parsed = json;
+  if (typeof json === "string") {
+    try { parsed = JSON.parse(json.replace(/^\uFEFF/, "")); }
+    catch { return fail(["That file is not valid JSON, so it is not a Red-Eyes Vault backup."]); }
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return fail(["That file is not a Red-Eyes Vault backup (expected a JSON object)."]);
+  }
+  const errors = [];
+  if (parsed.app !== BACKUP_APP) {
+    errors.push(`Wrong app: this backup is for "${String(parsed.app ?? "unknown")}", not "${BACKUP_APP}". Nothing was imported.`);
+  }
+  if (!Number.isInteger(parsed.schemaVersion) || parsed.schemaVersion < 1) {
+    errors.push("Missing or invalid schemaVersion in that backup. Nothing was imported.");
+  } else if (parsed.schemaVersion > BACKUP_SCHEMA_VERSION) {
+    errors.push(`That backup uses schema version ${parsed.schemaVersion}, newer than this app understands (version ${BACKUP_SCHEMA_VERSION}). Update Red-Eyes Vault first. Nothing was imported.`);
+  }
+  if (!parsed.data || typeof parsed.data !== "object" || Array.isArray(parsed.data)) {
+    errors.push("That backup has no data section. Nothing was imported.");
+  }
+  if (errors.length) return fail(errors);
+  const raw = backupFieldSource(parsed);
+  for (const field of ["cards", "deck", "wishlist", "history"]) {
+    if (raw[field] !== undefined && !Array.isArray(raw[field])) {
+      errors.push(`Backup field "${field}" should be a list. Nothing was imported.`);
+    }
+  }
+  if (raw.prefs !== undefined
+      && (!raw.prefs || typeof raw.prefs !== "object" || Array.isArray(raw.prefs))) {
+    errors.push('Backup field "prefs" should be an object. Nothing was imported.');
+  }
+  if (errors.length) return fail(errors);
+  const data = normalizeBackupData(parsed);
+  const exportedAt = typeof parsed.exportedAt === "string" && parsed.exportedAt
+    ? parsed.exportedAt : null;
+  return { ok: true, errors: [], preview: backupPreview(data, exportedAt), data };
+}
+/** Merge incoming backup data into current data without duplicates:
+ *  cards dedupe by id (current card wins, new ids are added), deck
+ *  takes the larger copy count per name, wishlist unions by name,
+ *  history unions by date (current point wins), prefs stay current.
+ *  Pure: inputs are normalized copies, never mutated. */
+function mergeBackupData(current, incoming) {
+  const cur = normalizeBackupData(current);
+  const inc = normalizeBackupData(incoming);
+  const cardIds = new Set(cur.cards.map((c) => c.id));
+  const addedCards = inc.cards.filter((c) => !cardIds.has(c.id));
+  const deckCounts = {};
+  for (const deck of [cur.deck, inc.deck]) {
+    const counts = {};
+    deck.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
+    for (const [name, count] of Object.entries(counts)) {
+      deckCounts[name] = Math.max(deckCounts[name] || 0, count);
+    }
+  }
+  const deck = Object.entries(deckCounts)
+    .flatMap(([name, count]) => Array(count).fill(name));
+  const wishNames = new Set(cur.wishlist.map((w) => w.name.toLowerCase()));
+  const addedWishlist = inc.wishlist.filter((w) => !wishNames.has(w.name.toLowerCase()));
+  const historyByDate = new Map(inc.history.map((h) => [h.date, h]));
+  cur.history.forEach((h) => historyByDate.set(h.date, h));   // current wins
+  const history = [...historyByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    data: {
+      cards: [...cur.cards, ...addedCards],
+      deck,
+      wishlist: [...cur.wishlist, ...addedWishlist],
+      history,
+      prefs: cur.prefs,
+    },
+    added: {
+      cards: addedCards.length,
+      skippedCards: inc.cards.length - addedCards.length,
+      deck: Math.max(0, deck.length - cur.deck.length),
+      wishlist: addedWishlist.length,
+      history: Math.max(0, history.length - cur.history.length),
+    },
+  };
+}
+
 const state = {
   cards: (() => {
     const saved = store.get(KEYS.cards, null);
@@ -499,13 +673,10 @@ const state = {
     // resurrect the sample data on next load.
     return normalizeCards(Array.isArray(saved) ? saved : SAMPLE);
   })(),
-  deck: (() => { const d = store.get(KEYS.deck, []); return Array.isArray(d) ? d.filter((n) => typeof n === "string" && n) : []; })(),
-  wishlist: (() => {
-    const w = store.get(KEYS.wishlist, []);
-    return Array.isArray(w) ? w.filter((x) => x && x.name).map((x) => ({ name: String(x.name), price: Math.max(0, num(x.price)) })) : [];
-  })(),
+  deck: normalizeDeck(store.get(KEYS.deck, [])),
+  wishlist: normalizeWishlist(store.get(KEYS.wishlist, [])),
   imgCache: (() => { const c = store.get(KEYS.imgCache, {}); return c && typeof c === "object" ? c : {}; })(),
-  prefs: Object.assign({ view: "table", sort: "value-desc", tab: "dashboard" }, store.get(KEYS.prefs, {})),
+  prefs: normalizePrefs(store.get(KEYS.prefs, {})),
   banlist: { entries: BANLIST, fetchedAt: null, source: "hardcoded fallback (8 cards)", full: false, stale: true },
   tab: "dashboard",
   chartPoints: [],
@@ -1450,6 +1621,101 @@ function importCSV(file) {
   }).catch(() => toast("Couldn't read that file."));
 }
 
+/* ---------- Backup / restore UI ---------- */
+const backupFilename = (suffix = "") =>
+  `red-eyes-vault-backup-${new Date().toISOString().slice(0, 10)}${suffix}.json`;
+/** Current user-owned data, exactly as buildBackup expects it.
+ *  History lives only in storage (the chart owns it), so read it back. */
+function currentBackupData() {
+  return {
+    cards: state.cards, deck: state.deck, wishlist: state.wishlist,
+    history: store.get(KEYS.history, []), prefs: state.prefs,
+  };
+}
+function downloadBackup(suffix = "") {
+  const backup = buildBackup(currentBackupData());
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" }));
+  link.download = backupFilename(suffix);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  return backup;
+}
+function exportBackup() {
+  downloadBackup();
+  toast(`Backup exported: ${state.cards.length} cards, deck of ${state.deck.length}, ` +
+        `${state.wishlist.length} wishlist items. Keep the file somewhere safe.`);
+}
+
+let pendingBackup = null;   // {data, preview} awaiting replace/merge confirm
+function showBackupDialog(html, { canImport = false } = {}) {
+  $("backup-preview").innerHTML = html;
+  $("backup-choices").hidden = !canImport;
+  $("backup-confirm-btn").hidden = !canImport;
+  const dlg = $("backup-dialog");
+  if (!dlg.open) dlg.showModal();
+  (canImport ? $("backup-confirm-btn") : $("backup-cancel-btn")).focus();
+}
+function importBackupFile(file) {
+  file.text().then((text) => {
+    const result = parseBackup(text);
+    if (!result.ok) {
+      pendingBackup = null;
+      showBackupDialog(
+        `<p class="form-error" role="alert">${result.errors.map(escapeHtml).join("<br>")}</p>` +
+        `<p class="muted small">Your current collection was not changed.</p>`);
+      return;
+    }
+    pendingBackup = result;
+    const p = result.preview;
+    const rows = [
+      ["Exported", p.exportedAt ? p.exportedAt.slice(0, 10) : "date not recorded"],
+      ["Cards", `${p.cards} unique (${p.copies} copies, ${money(p.totalValue)})`],
+      ["Deck", `${p.deck} cards (${p.deckUnique} unique)`],
+      ["Wishlist", `${p.wishlist} item${p.wishlist === 1 ? "" : "s"}`],
+      ["Value history", p.dateRange
+        ? `${p.history} points, ${p.dateRange.from} → ${p.dateRange.to}` : "none"],
+      ["You have now", `${state.cards.length} cards, deck of ${state.deck.length}, ` +
+                       `${state.wishlist.length} wishlist items`],
+    ];
+    showBackupDialog(
+      `<dl class="detail-list">${rows.map(([k, v]) =>
+        `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join("")}</dl>`,
+      { canImport: true });
+  }).catch(() => toast("Couldn't read that file."));
+}
+function applyBackupImport() {
+  if (!pendingBackup) return;
+  const mode = document.querySelector('input[name="backup-mode"]:checked')?.value || "replace";
+  // Safety net first: download a backup of the current vault BEFORE
+  // touching anything, so a wrong import is always undoable by
+  // re-importing that file.
+  downloadBackup("-pre-import");
+  const merged = mode === "merge"
+    ? mergeBackupData(currentBackupData(), pendingBackup.data) : null;
+  const data = merged ? merged.data : pendingBackup.data;
+  state.cards = data.cards;
+  state.deck = data.deck;
+  state.wishlist = data.wishlist;
+  state.prefs = data.prefs;
+  idCounter = Math.max(idCounter, state.cards.reduce((m, c) => Math.max(m, c.id), 0));
+  store.set(KEYS.history, data.history);
+  saveCards(); saveDeck(); saveWishlist(); savePrefs();
+  if ([...$("sort").options].some((o) => o.value === state.prefs.sort)) {
+    $("sort").value = state.prefs.sort;
+  }
+  buildRarityOptions(); closeForm(); renderAll();
+  pendingBackup = null;
+  $("backup-dialog").close();
+  toast(mode === "merge"
+    ? `Backup merged: ${merged.added.cards} new card${merged.added.cards === 1 ? "" : "s"} added` +
+      `${merged.added.skippedCards ? `, ${merged.added.skippedCards} already here (kept yours)` : ""}. ` +
+      `A pre-import backup was downloaded first.`
+    : `Backup restored: ${data.cards.length} cards, deck of ${data.deck.length}. ` +
+      `A pre-import backup of your previous vault was downloaded first.`);
+}
+
 /* ---------- Navigation ---------- */
 const VIEWS = ["dashboard", "collection", "deck"];
 function showView(name, { focusTab = false, scrollTop = true } = {}) {
@@ -1608,10 +1874,21 @@ function bindEvents() {
   $("view-gallery-btn").addEventListener("click", () => setViewMode("gallery"));
 
   $("export-btn").addEventListener("click", exportCSV);
+  $("backup-export-btn").addEventListener("click", exportBackup);
+  $("backup-import").addEventListener("change", (e) => {
+    if (e.target.files[0]) importBackupFile(e.target.files[0]);
+    e.target.value = "";
+  });
+  $("backup-confirm-btn").addEventListener("click", applyBackupImport);
+  $("backup-cancel-btn").addEventListener("click", () => {
+    pendingBackup = null; $("backup-dialog").close();
+  });
+  $("backup-dialog").addEventListener("cancel", () => { pendingBackup = null; });
   $("refresh-prices-btn").addEventListener("click", refreshPrices);
   $("price-apply-all").addEventListener("click", () => applyPendingPrices(null));
   $("price-close").addEventListener("click", () => $("price-dialog").close());
   $("storage-export-btn").addEventListener("click", exportCSV);
+  $("storage-backup-btn").addEventListener("click", exportBackup);
   $("storage-warning-dismiss").addEventListener("click", () => { $("storage-warning").hidden = true; });
   $("ygo-import").addEventListener("change", (e) => {
     if (e.target.files[0]) importCSV(e.target.files[0]);
@@ -1747,5 +2024,8 @@ if (typeof module !== "undefined" && module.exports) {
     API_CACHE_TTL_MS, API_CACHE_CAP, parsePrice, cheapestReprintPrice,
     printingOptions, prefillFromPrinting, normalizeSearchResults,
     apiCacheGet, apiCachePut,
-    priceForCard, buildPriceDiffs, applyPriceDiffs };
+    priceForCard, buildPriceDiffs, applyPriceDiffs,
+    normalizeDeck, normalizeWishlist, normalizeHistory, normalizePrefs,
+    BACKUP_APP, BACKUP_SCHEMA_VERSION, BACKUP_INCLUDED_KEYS, BACKUP_EXCLUDED_KEYS,
+    normalizeBackupData, buildBackup, parseBackup, backupPreview, mergeBackupData };
 }

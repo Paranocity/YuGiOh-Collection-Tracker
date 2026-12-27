@@ -73,6 +73,12 @@ dashboard:
   with no listed price are left untouched
 - CSV export and import (proper quoted-CSV parsing, flexible headers,
   undoable), reset-to-sample with undo, delete with undo
+- **Full backup / restore (JSON)**: export everything that is yours —
+  cards, deck, wishlist, value history and UI preferences — to
+  `red-eyes-vault-backup-YYYY-MM-DD.json`, and import it on any device
+  (see "Backup & restore" below). This is the portability story: your
+  data lives only in this browser's `localStorage`, so the backup file
+  is how it moves or survives a cleared browser
 
 ### Deck & Wishlist
 - Deck builder with 40–60 size meter, full TCG banlist violation warnings
@@ -95,13 +101,47 @@ dashboard:
   states, ARIA tabs, reduced-motion support
 - Everything saves automatically in `localStorage`; nothing is uploaded.
   If a save fails (storage full/blocked), a persistent warning banner
-  prompts you to export a CSV backup instead of losing data silently
+  prompts you to export a backup instead of losing data silently
+
+## Backup & restore
+
+**Export backup** (Collection toolbar) downloads
+`red-eyes-vault-backup-YYYY-MM-DD.json`:
+
+```json
+{ "app": "red-eyes-vault", "schemaVersion": 1, "exportedAt": "…",
+  "data": { "cards": […], "deck": […], "wishlist": […],
+            "history": […], "prefs": {…} } }
+```
+
+That is every user-owned storage key, parsed — `yugioh-collection-v3`,
+`ygo-deck`, `ygo-wishlist`, `ygo-value-history`, `ygo-ui-prefs`.
+Regenerable caches are deliberately excluded (`ygo-img-cache`,
+`ygo-banlist-v1`, `ygo-api-cache-v1`): they rebuild from YGOPRODeck, and
+restoring them could only resurrect stale prices or banlist data.
+
+**Import backup** validates the file first (app must be
+`red-eyes-vault`, `schemaVersion` must be one this app understands —
+anything else is rejected with an explanation and nothing changes),
+shows a preview (card/deck/wishlist counts, value-history date range),
+and lets you choose:
+
+- **Replace everything** — the vault becomes the backup's contents, or
+- **Merge** — backup cards whose `id` isn't already here are added
+  (your existing cards win on a duplicate id); deck copy counts take
+  the larger of the two, wishlist and history union without
+  duplicates, and preferences stay as they are.
+
+Either way, a backup of your *current* vault
+(`…-pre-import.json`) is downloaded automatically before anything is
+touched, so a mistaken import is undoable by re-importing that file.
 
 ## Data & compatibility
 
 Existing saved data keeps working. The original keys and shapes are
 preserved — `yugioh-collection-v3` (cards), `ygo-deck` (card names),
-`ygo-wishlist`, `ygo-value-history`, `ygo-img-cache` — and new card fields
+`ygo-wishlist`, `ygo-value-history`, `ygo-img-cache`, `ygo-ui-prefs` —
+and new card fields
 (`condition`, `edition`, `forTrade`, `forSale`, `notes`) are optional with
 safe defaults, so older saves migrate in place without losing anything.
 Deleting every card now stays deleted (the sample no longer resurrects).
