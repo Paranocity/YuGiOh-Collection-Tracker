@@ -1,5 +1,5 @@
 "use strict";
-/* Red-Eyes Vault — unit tests for app.js pure logic.
+/* Pyros Collection — unit tests for app.js pure logic.
    Zero dependencies: Node's built-in runner + assert.
    Run from the repo root:  node --test
    Requiring ../app.js must have no DOM side effects (browser init is
@@ -551,7 +551,7 @@ describe("backup / restore", () => {
 
   test("buildBackup wraps user-owned data in the versioned envelope", () => {
     const backup = buildBackup(sampleState(), new Date("2026-12-27T12:00:00.000Z"));
-    assert.equal(backup.app, "red-eyes-vault");
+    assert.equal(backup.app, "pyros-collection");
     assert.equal(backup.schemaVersion, 1);
     assert.equal(backup.exportedAt, "2026-12-27T12:00:00.000Z");
     assert.deepEqual(Object.keys(backup.data).sort(),
@@ -614,7 +614,7 @@ describe("backup / restore", () => {
     assert.equal(result.data, undefined);
     assert.equal(result.preview, null);
     assert.match(result.errors[0], /Wrong app/);
-    assert.match(result.errors[0], /red-eyes-vault/);
+    assert.match(result.errors[0], /pyros-collection/);
   });
 
   test("future schema versions are rejected, current/older accepted", () => {
@@ -698,7 +698,7 @@ describe("PWA shell (static files)", () => {
 
   test("manifest is valid, standalone, and fully relative (Pages subpath)", () => {
     const manifest = JSON.parse(read("manifest.webmanifest"));
-    assert.equal(manifest.name, "Red-Eyes Vault");
+    assert.equal(manifest.name, "Pyros Collection");
     assert.ok(manifest.short_name);
     assert.equal(manifest.display, "standalone");
     assert.equal(manifest.start_url, ".");
@@ -726,7 +726,7 @@ describe("PWA shell (static files)", () => {
     const sw = read("sw.js");
     assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
     assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
-    for (const file of ["./index.html", "./style.css?v=20261227-gallery-hero-theme", "./app.js?v=20261227-gallery-hero-theme",
+    for (const file of ["./index.html", "./style.css?v=20261227-pyros-collection", "./app.js?v=20261227-pyros-collection",
                         "./manifest.webmanifest", "./icon.svg",
                         "./banlist-snapshot.json"]) {
       assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
@@ -800,4 +800,14 @@ test("theme is black / orange / white (owner request)", () => {
   assert.match(css, /--crimson: #f97316;/); // orange accent token
   assert.match(css, /--text: #ffffff;/);
   assert.equal(css.includes("#dc2626"), false, "old crimson red gone");
+});
+
+test("rename: Pyros Collection, legacy red-eyes-vault backups still import", () => {
+  const legacy = parseBackup({ app: "red-eyes-vault", schemaVersion: 1,
+    data: { cards: [], deck: [], wishlist: [], history: [], prefs: {} } });
+  assert.equal(legacy.ok, true);
+  const fs2 = require("node:fs"); const path2 = require("node:path");
+  const html = fs2.readFileSync(path2.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /<title>Pyros Collection/);
+  assert.equal(html.includes("Red-Eyes Vault"), false);
 });

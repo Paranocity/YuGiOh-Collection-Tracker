@@ -1,4 +1,4 @@
-# Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker
+# Pyros Collection — Yu-Gi-Oh! Collection Tracker
 
 A premium, Red-Eyes Black Dragon themed web app for tracking a Yu-Gi-Oh! card
 collection: what you own, what you paid, what it's worth now, and your total
@@ -75,7 +75,7 @@ dashboard:
   undoable), reset-to-sample with undo, delete with undo
 - **Full backup / restore (JSON)**: export everything that is yours —
   cards, deck, wishlist, value history and UI preferences — to
-  `red-eyes-vault-backup-YYYY-MM-DD.json`, and import it on any device
+  `pyros-collection-backup-YYYY-MM-DD.json`, and import it on any device
   (see "Backup & restore" below). This is the portability story: your
   data lives only in this browser's `localStorage`, so the backup file
   is how it moves or survives a cleared browser
@@ -107,10 +107,10 @@ dashboard:
 ## Backup & restore
 
 **Export backup** (Collection toolbar) downloads
-`red-eyes-vault-backup-YYYY-MM-DD.json`:
+`pyros-collection-backup-YYYY-MM-DD.json`:
 
 ```json
-{ "app": "red-eyes-vault", "schemaVersion": 1, "exportedAt": "…",
+{ "app": "pyros-collection", "schemaVersion": 1, "exportedAt": "…",
   "data": { "cards": […], "deck": […], "wishlist": […],
             "history": […], "prefs": {…} } }
 ```
@@ -122,7 +122,7 @@ Regenerable caches are deliberately excluded (`ygo-img-cache`,
 restoring them could only resurrect stale prices or banlist data.
 
 **Import backup** validates the file first (app must be
-`red-eyes-vault`, `schemaVersion` must be one this app understands —
+`pyros-collection` (legacy `red-eyes-vault` backups also import), `schemaVersion` must be one this app understands —
 anything else is rejected with an explanation and nothing changes),
 shows a preview (card/deck/wishlist counts, value-history date range),
 and lets you choose:
@@ -139,7 +139,7 @@ touched, so a mistaken import is undoable by re-importing that file.
 
 ## Install & offline
 
-Red-Eyes Vault is an installable PWA (`manifest.webmanifest` +
+Pyros Collection is an installable PWA (`manifest.webmanifest` +
 `sw.js`, all paths relative so it works from the GitHub Pages
 subpath). Use your browser's install icon or "Add to Home Screen";
 it opens standalone with the flame icon.

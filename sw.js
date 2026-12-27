@@ -1,5 +1,5 @@
 "use strict";
-/* Red-Eyes Vault service worker — offline shell + card art.
+/* Pyros Collection service worker — offline shell + card art.
  *
  * Scope, honestly: after a first online load, the app shell, the
  * bundled banlist snapshot and card art you have already seen work
@@ -20,8 +20,8 @@ const ART_CACHE_CAP = 300;   // card-art entries; oldest trimmed past this
 const SHELL_FILES = [
   "./",
   "./index.html",
-  "./style.css?v=20261227-gallery-hero-theme",
-  "./app.js?v=20261227-gallery-hero-theme",
+  "./style.css?v=20261227-pyros-collection",
+  "./app.js?v=20261227-pyros-collection",
   "./manifest.webmanifest",
   "./icon.svg",
   "./banlist-snapshot.json",

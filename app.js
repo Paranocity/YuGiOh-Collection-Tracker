@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker
+   Pyros Collection — Yu-Gi-Oh! Collection Tracker
    Vanilla JS, no build step. Architecture:
      1. Seed data & constants   4. Derived values / insights
      2. Utilities (pure)        5. Rendering (dashboard/collection/deck)
@@ -520,7 +520,7 @@ function normalizePrefs(raw) {
 }
 
 /* ---------- Backup / restore (pure) ----------
-   Envelope: {app:"red-eyes-vault", schemaVersion:1, exportedAt,
+   Envelope: {app:"pyros-collection", schemaVersion:1, exportedAt,
    data:{cards, deck, wishlist, history, prefs}}. Only user-owned
    storage is exported (KEYS.cards/deck/wishlist/history/prefs,
    parsed). Regenerable caches are excluded and never restored:
@@ -530,7 +530,8 @@ function normalizePrefs(raw) {
    buildBackup accepts a state-like object ({cards, deck, ...}),
    a storage-keyed map ({[KEYS.cards]: [...], ...}), or an
    envelope; parseBackup also accepts storage-keyed `data`. */
-const BACKUP_APP = "red-eyes-vault";
+const BACKUP_APP = "pyros-collection";
+const BACKUP_LEGACY_APPS = ["red-eyes-vault"]; // pre-rename backups still import
 const BACKUP_SCHEMA_VERSION = 1;
 const BACKUP_INCLUDED_KEYS = [KEYS.cards, KEYS.deck, KEYS.wishlist, KEYS.history, KEYS.prefs];
 const BACKUP_EXCLUDED_KEYS = [KEYS.imgCache, KEYS.banlist, KEYS.apiCache];
@@ -589,19 +590,19 @@ function parseBackup(json) {
   let parsed = json;
   if (typeof json === "string") {
     try { parsed = JSON.parse(json.replace(/^\uFEFF/, "")); }
-    catch { return fail(["That file is not valid JSON, so it is not a Red-Eyes Vault backup."]); }
+    catch { return fail(["That file is not valid JSON, so it is not a Pyros Collection backup."]); }
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return fail(["That file is not a Red-Eyes Vault backup (expected a JSON object)."]);
+    return fail(["That file is not a Pyros Collection backup (expected a JSON object)."]);
   }
   const errors = [];
-  if (parsed.app !== BACKUP_APP) {
+  if (parsed.app !== BACKUP_APP && !BACKUP_LEGACY_APPS.includes(parsed.app)) {
     errors.push(`Wrong app: this backup is for "${String(parsed.app ?? "unknown")}", not "${BACKUP_APP}". Nothing was imported.`);
   }
   if (!Number.isInteger(parsed.schemaVersion) || parsed.schemaVersion < 1) {
     errors.push("Missing or invalid schemaVersion in that backup. Nothing was imported.");
   } else if (parsed.schemaVersion > BACKUP_SCHEMA_VERSION) {
-    errors.push(`That backup uses schema version ${parsed.schemaVersion}, newer than this app understands (version ${BACKUP_SCHEMA_VERSION}). Update Red-Eyes Vault first. Nothing was imported.`);
+    errors.push(`That backup uses schema version ${parsed.schemaVersion}, newer than this app understands (version ${BACKUP_SCHEMA_VERSION}). Update Pyros Collection first. Nothing was imported.`);
   }
   if (!parsed.data || typeof parsed.data !== "object" || Array.isArray(parsed.data)) {
     errors.push("That backup has no data section. Nothing was imported.");
@@ -1492,7 +1493,7 @@ function summaryText() {
   const t = collectionTotals(state.cards);
   const top = [...state.cards].sort((a, b) => totalValue(b) - totalValue(a))[0];
   return [
-    "🔥 Red-Eyes Vault — Yu-Gi-Oh! Collection Summary",
+    "🔥 Pyros Collection — Yu-Gi-Oh! Collection Summary",
     `Total value: ${money(t.value)} (${t.copies} copies, ${t.unique} unique)`,
     t.paidKnown ? `Cost basis (known): ${money(t.paidKnown)} · Gain/loss: ${signedMoney(t.gainKnown)} (${t.returnPct >= 0 ? "+" : ""}${t.returnPct.toFixed(1)}%)` : null,
     top ? `Top card: ${top.name} — ${money(totalValue(top))}` : null,
@@ -1639,7 +1640,7 @@ function importCSV(file) {
 
 /* ---------- Backup / restore UI ---------- */
 const backupFilename = (suffix = "") =>
-  `red-eyes-vault-backup-${new Date().toISOString().slice(0, 10)}${suffix}.json`;
+  `pyros-collection-backup-${new Date().toISOString().slice(0, 10)}${suffix}.json`;
 /** Current user-owned data, exactly as buildBackup expects it.
  *  History lives only in storage (the chart owns it), so read it back. */
 function currentBackupData() {
@@ -1763,7 +1764,7 @@ function printSummary() {
     <td class="num">${c.quantity}</td><td class="num">${hasPaid(c) ? money(totalPaid(c)) : "—"}</td>
     <td class="num">${money(totalValue(c))}</td><td class="num">${hasPaid(c) ? signedMoney(gain(c)) : "—"}</td></tr>`).join("");
   $("print-summary").innerHTML = `
-    <h1>Red-Eyes Vault — Collection Summary</h1>
+    <h1>Pyros Collection — Collection Summary</h1>
     <p>${new Date().toLocaleDateString()} · ${t.copies} copies · ${t.unique} unique · Total value <strong>${money(t.value)}</strong>
     ${t.paidKnown ? `· Cost basis (known) ${money(t.paidKnown)} · Gain/loss ${signedMoney(t.gainKnown)}` : ""}</p>
     <table><thead><tr><th>Card</th><th>Set</th><th>Rarity</th><th class="num">Qty</th>
@@ -1926,7 +1927,7 @@ function bindEvents() {
   $("share-btn").addEventListener("click", async () => {
     const text = summaryText();
     if (navigator.share) {
-      try { await navigator.share({ title: "Red-Eyes Vault summary", text }); return; }
+      try { await navigator.share({ title: "Pyros Collection summary", text }); return; }
       catch (err) { if (err?.name === "AbortError") return; }
     }
     copyText(text, "Summary copied to clipboard.");
