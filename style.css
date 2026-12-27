@@ -594,11 +594,25 @@ tbody tr:hover { background: rgba(249, 115, 22, .1); }
   #print-summary td.num, #print-summary th.num { text-align: right; }
 }
 
-/* Initials placeholder behind loading art (never a blank red tile) */
-.art-stack { position: relative; display: inline-flex; flex: none; }
-.art-stack > .thumb-placeholder { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Initials placeholder behind loading art (never a blank red tile).
+   The stack is a single fixed-ratio box: placeholder and art overlap
+   inside it, never side by side. overflow:hidden guarantees art can
+   never spill into the next gallery column on narrow phones. */
+.art-stack {
+  position: relative; display: block; flex: none; overflow: hidden;
+  width: 44px; aspect-ratio: 59 / 86; border-radius: 7px;
+}
+.art-stack > .thumb-placeholder {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  max-width: none; aspect-ratio: auto;
+}
 .art-stack .ph-name { display: none; }
-.art-stack > img { position: relative; z-index: 1; }
-.gallery-card .art-stack { width: 100%; max-width: 150px; }
-.gallery-card .art-stack > img { width: 100%; }
-.hero-spotlight .art-stack { display: flex; justify-content: center; }
+.art-stack > img {
+  position: absolute; inset: 0; z-index: 1;
+  width: 100%; height: 100%; max-width: none; object-fit: cover;
+}
+.gallery-card { min-width: 0; overflow: hidden; }
+.gallery-card .thumb-btn { display: block; margin: 0 auto; }
+.gallery-card .art-stack { width: 100%; max-width: 150px; margin: 0 auto; }
+.hero-spotlight .art-stack { width: min(240px, 60vw); margin: 0 auto; }
+.rank-thumb-wrap .art-stack, .card-cell .art-stack { width: 44px; }

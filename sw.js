@@ -13,15 +13,15 @@
  * are deleted on activate. (Shell files also refresh in the
  * background via stale-while-revalidate, so content updates land
  * on the next visit even without a version bump.) */
-const SW_VERSION = "v1";
+const SW_VERSION = "v2";
 const SHELL_CACHE = `rev-shell-${SW_VERSION}`;
 const ART_CACHE = `rev-art-${SW_VERSION}`;
 const ART_CACHE_CAP = 300;   // card-art entries; oldest trimmed past this
 const SHELL_FILES = [
   "./",
   "./index.html",
-  "./style.css",
-  "./app.js",
+  "./style.css?v=20261227-gallery-fix",
+  "./app.js?v=20261227-gallery-fix",
   "./manifest.webmanifest",
   "./icon.svg",
   "./banlist-snapshot.json",

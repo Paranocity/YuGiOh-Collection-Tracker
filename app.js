@@ -772,7 +772,7 @@ function thumbHTML(card, { button = true, cls = "thumb", eager = false } = {}) {
   // Initials placeholder renders immediately behind the art, so a
   // slow load never shows a blank red tile; art covers it on paint.
   const inner = src
-    ? `<span class="art-stack">${placeholderHTML(card.name, cls)}<img class="${cls}" src="${escapeHtml(src)}"
+    ? `<span class="art-stack">${placeholderHTML(card.name)}<img class="${cls}" src="${escapeHtml(src)}"
          data-img-name="${escapeHtml(cleanName(card.name))}" alt="${escapeHtml(cleanName(card.name))} card art" loading="${eager ? "eager" : "lazy"}"${eager ? ` fetchpriority="high"` : ""} decoding="async"></span>`
     : placeholderHTML(card.name);
   return button

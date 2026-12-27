@@ -726,7 +726,7 @@ describe("PWA shell (static files)", () => {
     const sw = read("sw.js");
     assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
     assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
-    for (const file of ["./index.html", "./style.css", "./app.js",
+    for (const file of ["./index.html", "./style.css?v=20261227-gallery-fix", "./app.js?v=20261227-gallery-fix",
                         "./manifest.webmanifest", "./icon.svg",
                         "./banlist-snapshot.json"]) {
       assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
@@ -768,4 +768,17 @@ describe("price-refresh alias merge + art placeholder (Darkweb QA)", () => {
     assert.ok(html.indexOf("thumb-placeholder") < html.indexOf("<img"), html);
     assert.match(html, /ph-initials">DM</);
   });
+});
+
+// Gallery double-image regression (Para phone screenshot, Dec 27):
+// placeholder + art must overlap in one clipped fixed-ratio stack,
+// never lay out side by side or spill into the next column.
+test("gallery art-stack overlaps and clips (no double images)", () => {
+  const fs2 = require("node:fs"); const path2 = require("node:path"); const read2 = (n) => fs2.readFileSync(path2.join(__dirname, "..", n), "utf8"); const css = read2("style.css");
+  assert.match(css, /\.art-stack \{[^}]*display: block;[^}]*overflow: hidden;/s);
+  assert.match(css, /\.art-stack > img \{[^}]*position: absolute; inset: 0;/s);
+  assert.match(css, /\.gallery-card \{ min-width: 0; overflow: hidden; \}/);
+  const app = read2("app.js");
+  assert.equal(app.includes("placeholderHTML(card.name, cls)"), false,
+    "placeholder must not carry the img sizing class");
 });
