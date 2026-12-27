@@ -157,7 +157,7 @@ function render() {
 
   $("cards-body").innerHTML = visible.map((c) => `
     <tr>
-      <td>${escapeHtml(c.name)}</td>
+      <td><div class="card-cell"><img class="thumb" alt="" loading="lazy" data-card="${escapeHtml(c.name)}" onclick="showCard(this)"><span>${escapeHtml(c.name)}</span></div></td>
       <td>${escapeHtml(c.setCode || "-")}</td>
       <td>${escapeHtml(c.rarity)}</td>
       <td>${c.quantity}</td>
@@ -260,4 +260,33 @@ $("export-btn").addEventListener("click", () => {
   URL.revokeObjectURL(link.href);
 });
 
+render();
+
+// Card images from the free YGOPRODeck database, cached in the browser
+const imgCache = JSON.parse(localStorage.getItem("ygo-img-cache") || "{}");
+function cleanName(n){ return n.replace(/\s*\[.*?\]\s*/g,"").trim(); }
+async function loadImages(){
+  for (const img of document.querySelectorAll("img.thumb[data-card]")) {
+    const name = cleanName(img.dataset.card);
+    if (imgCache[name]) { img.src = imgCache[name]; continue; }
+    try {
+      const res = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php?name=" + encodeURIComponent(name));
+      const data = await res.json();
+      const url = data.data?.[0]?.card_images?.[0]?.image_url_small;
+      if (url) { img.src = url; imgCache[name] = url; localStorage.setItem("ygo-img-cache", JSON.stringify(imgCache)); }
+      else img.style.display = "none";
+    } catch { img.style.display = "none"; }
+  }
+}
+window.showCard = function(img){
+  if(!img.src) return;
+  const big = img.src.replace("_small","");
+  const overlay = document.createElement("div");
+  overlay.className = "overlay";
+  overlay.innerHTML = `<img src="${big}" alt="${escapeHtml(img.dataset.card)}"><p>${escapeHtml(img.dataset.card)} — tap to close</p>`;
+  overlay.onclick = () => overlay.remove();
+  document.body.appendChild(overlay);
+};
+const _render = render;
+render = function(){ _render(); loadImages(); };
 render();
