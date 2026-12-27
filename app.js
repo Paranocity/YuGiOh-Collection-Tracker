@@ -769,9 +769,11 @@ function placeholderHTML(name, extraCls = "") {
 }
 function thumbHTML(card, { button = true, cls = "thumb", eager = false } = {}) {
   const src = remoteImage(card.name);
+  // Initials placeholder renders immediately behind the art, so a
+  // slow load never shows a blank red tile; art covers it on paint.
   const inner = src
-    ? `<img class="${cls}" src="${escapeHtml(src)}"
-         data-img-name="${escapeHtml(cleanName(card.name))}" alt="${escapeHtml(cleanName(card.name))} card art" loading="${eager ? "eager" : "lazy"}"${eager ? ` fetchpriority="high"` : ""} decoding="async">`
+    ? `<span class="art-stack">${placeholderHTML(card.name, cls)}<img class="${cls}" src="${escapeHtml(src)}"
+         data-img-name="${escapeHtml(cleanName(card.name))}" alt="${escapeHtml(cleanName(card.name))} card art" loading="${eager ? "eager" : "lazy"}"${eager ? ` fetchpriority="high"` : ""} decoding="async"></span>`
     : placeholderHTML(card.name);
   return button
     ? `<button type="button" class="thumb-btn" data-action="details" data-id="${card.id}" aria-label="View ${escapeHtml(card.name)} details">${inner}</button>`
@@ -1372,7 +1374,7 @@ async function runApiSearch(query) {
   status.textContent = `${apiSearchCards.length} result${apiSearchCards.length === 1 ? "" : "s"} — pick your card, then its printing.`;
   box.innerHTML = apiSearchCards.map((c, i) => `
     <button type="button" class="rank-row" data-action="api-pick" data-index="${i}">
-      ${c.image ? `<img class="rank-thumb" src="${escapeHtml(c.image)}" data-img-name="${escapeHtml(c.name)}" alt="" loading="lazy">` : placeholderHTML(c.name, "rank-thumb")}
+      ${c.image ? `<span class="art-stack">${placeholderHTML(c.name, "rank-thumb")}<img class="rank-thumb" src="${escapeHtml(c.image)}" data-img-name="${escapeHtml(c.name)}" alt="" loading="lazy"></span>` : placeholderHTML(c.name, "rank-thumb")}
       <span class="rank-main"><span class="rank-name">${escapeHtml(c.name)}</span>
       <span class="rank-sub">${escapeHtml(c.type)}</span></span>
     </button>`).join("");
@@ -1507,15 +1509,27 @@ async function copyText(text, doneMsg) {
 
 /* ---------- Price refresh (opt-in, diff review) ---------- */
 let pendingPriceDiffs = [];
-async function refreshPrices() {
-  if (!state.cards.length) return toast("No cards to refresh yet.");
-  const names = [...new Map(state.cards.map((c) => {
+/** Canonical names to look up: aliases (e.g. "Master of Dragon
+    Soldier" -> "Dragon Master Knight") and duplicate entries merge
+    into one lookup, so this can be fewer than the entry count. */
+function priceLookupNames(cards) {
+  return [...new Map((cards || []).map((c) => {
     const canonical = NAME_ALIASES[cleanName(c.name)] || cleanName(c.name);
     return [imgKey(canonical), canonical];
   })).values()];
-  const ok = await confirmDialog("Refresh prices?",
-    `Look up current YGOPRODeck prices for ${names.length} unique card${names.length === 1 ? "" : "s"} ` +
-    `(cached responses are reused for 2 days). Nothing changes until you review the old → new list and apply it.`,
+}
+function priceRefreshPrompt(cards) {
+  const names = priceLookupNames(cards);
+  const entries = (cards || []).length;
+  const merged = entries > names.length
+    ? ` (${entries} collection entr${entries === 1 ? "y" : "ies"}; name aliases merged)` : "";
+  return `Look up current YGOPRODeck prices for ${names.length} unique card name${names.length === 1 ? "" : "s"} to look up${merged} ` +
+    `(cached responses are reused for 2 days). Nothing changes until you review the old \u2192 new list and apply it.`;
+}
+async function refreshPrices() {
+  if (!state.cards.length) return toast("No cards to refresh yet.");
+  const names = priceLookupNames(state.cards);
+  const ok = await confirmDialog("Refresh prices?", priceRefreshPrompt(state.cards),
     "Look up prices");
   if (!ok) return;
   toast("Looking up prices…");
@@ -1829,7 +1843,7 @@ function bindEvents() {
       img.classList.contains("rank-thumb") ? "rank-thumb" : "");
     const ph = holder.firstElementChild;
     ph.classList.remove("is-loading"); // art is known-missing, tile is final
-    img.replaceWith(ph);
+    (img.closest(".art-stack") || img).replaceWith(ph);
   }, true);
 
   document.querySelector(".nav-tabs").addEventListener("keydown", (event) => {
@@ -2024,7 +2038,8 @@ if (typeof module !== "undefined" && module.exports) {
     API_CACHE_TTL_MS, API_CACHE_CAP, parsePrice, cheapestReprintPrice,
     printingOptions, prefillFromPrinting, normalizeSearchResults,
     apiCacheGet, apiCachePut,
-    priceForCard, buildPriceDiffs, applyPriceDiffs,
+    priceForCard, buildPriceDiffs, applyPriceDiffs, priceLookupNames, priceRefreshPrompt,
+    placeholderHTML, thumbHTML,
     normalizeDeck, normalizeWishlist, normalizeHistory, normalizePrefs,
     BACKUP_APP, BACKUP_SCHEMA_VERSION, BACKUP_INCLUDED_KEYS, BACKUP_EXCLUDED_KEYS,
     normalizeBackupData, buildBackup, parseBackup, backupPreview, mergeBackupData };

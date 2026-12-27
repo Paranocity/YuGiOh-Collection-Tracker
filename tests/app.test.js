@@ -15,7 +15,7 @@ const {
   validateBanlistRecord, resolveBanlist, BANLIST_TTL_MS,
   parsePrice, printingOptions, prefillFromPrinting,
   normalizeSearchResults, apiCacheGet, apiCachePut, API_CACHE_TTL_MS,
-  priceForCard, buildPriceDiffs, applyPriceDiffs,
+  priceForCard, buildPriceDiffs, applyPriceDiffs, priceLookupNames, priceRefreshPrompt, placeholderHTML, thumbHTML,
   buildBackup, parseBackup, mergeBackupData, normalizeBackupData,
   BACKUP_EXCLUDED_KEYS,
 } = require("../app.js");
@@ -749,5 +749,23 @@ describe("PWA shell (static files)", () => {
     assert.ok(html.includes('"serviceWorker" in navigator'));
     assert.ok(html.includes('navigator.serviceWorker.register("sw.js")'));
     assert.ok(html.includes("location.protocol"));   // http(s)-only guard
+  });
+});
+
+describe("price-refresh alias merge + art placeholder (Darkweb QA)", () => {
+  test("alias and canonical entries dedupe to one lookup", () => {
+    const cards = [{ name: "Master of Dragon Soldier" }, { name: "Dragon Master Knight" }, { name: "Dark Magician" }];
+    assert.deepEqual(priceLookupNames(cards), ["Dragon Master Knight", "Dark Magician"]);
+    assert.match(priceRefreshPrompt(cards),
+      /2 unique card names to look up \(3 collection entries; name aliases merged\)/);
+  });
+  test("no merge, no parenthetical", () => {
+    assert.doesNotMatch(priceRefreshPrompt([{ name: "Dark Magician" }]), /aliases merged/);
+  });
+  test("initials placeholder renders immediately behind loading art", () => {
+    assert.match(placeholderHTML("Master of Dragon Soldier"), /ph-initials">MD</);
+    const html = thumbHTML({ id: 1, name: "Dark Magician" });
+    assert.ok(html.indexOf("thumb-placeholder") < html.indexOf("<img"), html);
+    assert.match(html, /ph-initials">DM</);
   });
 });
