@@ -50,6 +50,12 @@ dashboard:
 ### Collection
 - Add / edit / delete cards with name, set code, rarity, condition, edition,
   quantity, paid vs. value, notes, and **for-trade / for-sale flags**
+- **Search-and-add**: search YGOPRODeck by name (debounced, min 3 chars),
+  pick your exact printing (`set_code` / rarity / `set_price`), and the form
+  pre-fills. A `set_price` of `"0.00"` or missing means *no price*, never
+  $0; the card-level `tcgplayer_price` (cheapest reprint) is only a clearly
+  labeled fallback. Search responses cache locally for 2 days
+  (`ygo-api-cache-v1`, LRU-capped at ~200 entries) per API guidance
 - Card detail dialog (big art, gain, share of vault, banlist status, quick
   actions)
 - Live search (debounced), rarity filter, flag filter (trade, sale,

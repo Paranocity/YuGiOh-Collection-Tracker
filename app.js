@@ -166,6 +166,7 @@ const KEYS = {
   imgCache: "ygo-img-cache",       // {cardName: imageUrl}
   prefs: "ygo-ui-prefs",           // {view, sort, tab}
   banlist: "ygo-banlist-v1",       // {format:"tcg", fetchedAt, entries:{imgKey:status}}
+  apiCache: "ygo-api-cache-v1",    // {queryKey:{at,data}} search/price, 2-day TTL, LRU ~200
 };
 
 /* ---------- 2. Utilities (pure, unit-testable) ---------- */
@@ -242,6 +243,76 @@ function resolveBanlist({ cache = null, snapshot = null, now = Date.now() } = {}
   if (snap) return { ...snap, source: "bundled snapshot", full: true, stale: true };
   return { entries: normalizeBanlistEntries(BANLIST), fetchedAt: null,
            source: "hardcoded fallback (8 cards)", full: false, stale: true, fresh: false };
+}
+
+/* ---------- YGOPRODeck search / price helpers (pure) ----------
+   Price honesty: a printing's set_price is the value source.
+   "0.00"/missing/invalid means NO price (null), never $0. The
+   card-level tcgplayer_price is the cheapest reprint and is only
+   ever used as a labeled fallback. */
+const API_CACHE_TTL_MS = 2 * 24 * 60 * 60 * 1000;
+const API_CACHE_CAP = 200;
+function parsePrice(v) {
+  if (v == null || v === "") return null;
+  const n = Number(String(v).replace(/[$,]/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
+}
+const cheapestReprintPrice = (apiCard) =>
+  parsePrice(apiCard?.card_prices?.[0]?.tcgplayer_price);
+function printingOptions(apiCard) {
+  const sets = Array.isArray(apiCard?.card_sets) ? apiCard.card_sets : [];
+  return sets.filter((x) => x && (x.set_code || x.set_name)).map((x) => ({
+    setCode: String(x.set_code || "").trim().toUpperCase(),
+    setName: String(x.set_name || "").trim(),
+    rarity: String(x.set_rarity || "").trim(),
+    price: parsePrice(x.set_price),
+  }));
+}
+/** Form prefill for a chosen printing. value is null when no honest
+ *  price exists — the user types their own instead of a fake $0. */
+function prefillFromPrinting(apiCard, printing) {
+  const base = { name: String(apiCard?.name || "").trim(),
+                 setCode: printing?.setCode || "", rarity: printing?.rarity || "",
+                 value: null, valueSource: "" };
+  if (printing?.price != null) {
+    base.value = printing.price;
+    base.valueSource = `YGOPRODeck set price (${printing.setCode || printing.setName})`;
+  } else {
+    const fallback = cheapestReprintPrice(apiCard);
+    if (fallback != null) {
+      base.value = fallback;
+      base.valueSource = "YGOPRODeck cheapest-reprint price (tcgplayer_price) — may not match this printing";
+    }
+  }
+  return base;
+}
+function normalizeSearchResults(json, limit = 20) {
+  return (Array.isArray(json?.data) ? json.data : [])
+    .filter((c) => c && c.name)
+    .slice(0, limit)
+    .map((c) => ({ id: c.id ?? null, name: String(c.name),
+      type: String(c.type || ""), image: c.card_images?.[0]?.image_url_small || "",
+      raw: c }));
+}
+/* API response cache: {key:{at,data}}, 2-day TTL, LRU-capped.
+   Pure: get returns {data, cache} with the entry touched to newest. */
+function apiCacheGet(cache, key, now = Date.now()) {
+  const c = cache && typeof cache === "object" ? { ...cache } : {};
+  const hit = c[key];
+  if (!hit || !Number.isFinite(hit.at) || now - hit.at >= API_CACHE_TTL_MS || now < hit.at) {
+    delete c[key];
+    return { data: null, cache: c };
+  }
+  delete c[key]; c[key] = hit;   // touch: most-recently-used last
+  return { data: hit.data, cache: c };
+}
+function apiCachePut(cache, key, data, now = Date.now(), cap = API_CACHE_CAP) {
+  const c = cache && typeof cache === "object" ? { ...cache } : {};
+  delete c[key];
+  c[key] = { at: now, data };
+  const keys = Object.keys(c);
+  for (const k of keys.slice(0, Math.max(0, keys.length - cap))) delete c[k];
+  return c;
 }
 
 /** Collection totals. Gain/return only count cards with a known cost
@@ -358,6 +429,8 @@ function normalizeCard(raw, fallbackId) {
     forTrade: Boolean(c.forTrade),
     forSale: Boolean(c.forSale),
     notes: String(c.notes || ""),
+    valueUpdatedAt: String(c.valueUpdatedAt || ""),
+    valueSource: String(c.valueSource || ""),
   };
 }
 function normalizeCards(list) {
@@ -998,6 +1071,7 @@ function buildRarityOptions() {
   filter.innerHTML = `<option value="">All rarities</option>` +
     inCollection.map((r) => `<option${r === current ? " selected" : ""}>${escapeHtml(r)}</option>`).join("");
 }
+let pendingValueMeta = null;   // {value, valueSource} from search-and-add
 function openForm(card = null, prefill = {}) {
   showView("collection", { scrollTop: false }); // form scrolls itself into view below
   const form = $("card-form");
@@ -1005,9 +1079,14 @@ function openForm(card = null, prefill = {}) {
   $("form-error").hidden = true;
   $("card-id").value = card ? card.id : "";
   $("name").value = card?.name ?? prefill.name ?? "";
-  $("set-code").value = card?.setCode ?? "";
+  $("set-code").value = card?.setCode ?? prefill.setCode ?? "";
   buildRarityOptions();
-  $("rarity").value = card?.rarity ?? "Common";
+  const wantRarity = card?.rarity ?? prefill.rarity ?? "Common";
+  if (wantRarity && ![...$("rarity").options].some((o) => o.value === wantRarity)) {
+    const opt = document.createElement("option");
+    opt.textContent = wantRarity; $("rarity").appendChild(opt);
+  }
+  $("rarity").value = wantRarity || "Common";
   $("condition").value = card?.condition ?? "";
   $("edition").value = card?.edition ?? "";
   $("quantity").value = card?.quantity ?? 1;
@@ -1016,6 +1095,12 @@ function openForm(card = null, prefill = {}) {
   $("notes").value = card?.notes ?? "";
   $("for-trade").checked = Boolean(card?.forTrade);
   $("for-sale").checked = Boolean(card?.forSale);
+  pendingValueMeta = (!card && prefill.valueSource)
+    ? { value: prefill.value, valueSource: prefill.valueSource } : null;
+  renderValueSourceNote(card);
+  $("api-results").innerHTML = "";
+  $("api-search-status").textContent = "";
+  if (!card) $("api-search").value = "";
   $("form-title").textContent = card ? `Edit: ${card.name}` : "Add card";
   $("save-btn").textContent = card ? "Save changes" : "Add card";
   $("cancel-btn").hidden = !card;
@@ -1024,6 +1109,92 @@ function openForm(card = null, prefill = {}) {
   $("name").focus({ preventScroll: true });
 }
 function closeForm() { $("form-panel").hidden = true; $("card-form").reset(); $("card-id").value = ""; }
+
+function renderValueSourceNote(card = null) {
+  const note = $("value-source-note");
+  if (!note) return;
+  if (pendingValueMeta) {
+    note.textContent = `Value pre-filled from ${pendingValueMeta.valueSource}. Edit it freely — your number wins.`;
+    note.hidden = false;
+  } else if (card?.valueSource) {
+    note.textContent = `Value source: ${card.valueSource}` +
+      (card.valueUpdatedAt ? ` (updated ${card.valueUpdatedAt.slice(0, 10)})` : "") + ".";
+    note.hidden = false;
+  } else note.hidden = true;
+}
+
+/* Search-and-add: fname= search (debounced 300ms, min 3 chars),
+   pick a printing, form pre-fills. Responses cached 2 days. */
+let apiSearchSeq = 0, apiSearchCards = [];
+async function fetchApiCached(cacheKey, url) {
+  const { data, cache } = apiCacheGet(store.get(KEYS.apiCache, {}), cacheKey);
+  if (data != null) { store.set(KEYS.apiCache, cache); return data; }
+  const json = await fetch(url).then((r) => r.json()).catch(() => null);
+  if (json && Array.isArray(json.data)) {
+    store.set(KEYS.apiCache, apiCachePut(store.get(KEYS.apiCache, {}), cacheKey, json));
+  }
+  return json;
+}
+async function runApiSearch(query) {
+  const seq = ++apiSearchSeq;
+  const status = $("api-search-status"), box = $("api-results");
+  status.textContent = "Searching YGOPRODeck…";
+  const json = await fetchApiCached(`fname:${query.toLowerCase()}`,
+    `https://db.ygoprodeck.com/api/v7/cardinfo.php?fname=${encodeURIComponent(query)}`);
+  if (seq !== apiSearchSeq) return;   // a newer search superseded this one
+  apiSearchCards = normalizeSearchResults(json);
+  if (!apiSearchCards.length) {
+    box.innerHTML = "";
+    status.textContent = json?.error
+      ? `No cards match “${query}”.` : "Search failed (offline?) — add the card manually below.";
+    return;
+  }
+  status.textContent = `${apiSearchCards.length} result${apiSearchCards.length === 1 ? "" : "s"} — pick your card, then its printing.`;
+  box.innerHTML = apiSearchCards.map((c, i) => `
+    <button type="button" class="rank-row" data-action="api-pick" data-index="${i}">
+      ${c.image ? `<img class="rank-thumb" src="${escapeHtml(c.image)}" data-img-name="${escapeHtml(c.name)}" alt="" loading="lazy">` : placeholderHTML(c.name, "rank-thumb")}
+      <span class="rank-main"><span class="rank-name">${escapeHtml(c.name)}</span>
+      <span class="rank-sub">${escapeHtml(c.type)}</span></span>
+    </button>`).join("");
+}
+function showPrintingPicker(index) {
+  const picked = apiSearchCards[Number(index)];
+  if (!picked) return;
+  const printings = printingOptions(picked.raw);
+  const fallback = cheapestReprintPrice(picked.raw);
+  $("api-search-status").textContent = printings.length
+    ? `Printings of ${picked.name} — pick yours. Prices are per-printing set prices where listed.`
+    : `${picked.name} has no listed printings.`;
+  const rows = printings.map((pr, i) => `
+    <button type="button" class="rank-row" data-action="api-printing" data-index="${index}" data-printing="${i}">
+      <span class="rank-main"><span class="rank-name">${escapeHtml(pr.setCode || pr.setName)}</span>
+      <span class="rank-sub">${escapeHtml([pr.setName, pr.rarity].filter(Boolean).join(" · "))}</span></span>
+      <span class="rank-value">${pr.price != null ? money(pr.price)
+        : fallback != null ? `${money(fallback)}<span class="sub muted">cheapest reprint — fallback</span>`
+        : `<span class="sub muted">no price listed</span>`}</span>
+    </button>`);
+  if (!printings.length) {
+    rows.push(`<button type="button" class="rank-row" data-action="api-printing" data-index="${index}" data-printing="-1">
+      <span class="rank-main"><span class="rank-name">Add ${escapeHtml(picked.name)} without a printing</span>
+      <span class="rank-sub">You set the value yourself</span></span>
+      <span class="rank-value">${fallback != null ? `${money(fallback)}<span class="sub muted">cheapest reprint — fallback</span>` : ""}</span>
+    </button>`);
+  }
+  $("api-results").innerHTML = rows.join("") +
+    `<button type="button" class="btn btn-ghost btn-small" data-action="api-back">← Back to results</button>`;
+}
+function applyPrintingPick(index, printingIndex) {
+  const picked = apiSearchCards[Number(index)];
+  if (!picked) return;
+  const printing = Number(printingIndex) >= 0
+    ? printingOptions(picked.raw)[Number(printingIndex)] : null;
+  const prefill = prefillFromPrinting(picked.raw, printing);
+  if (picked.image) { state.imgCache[picked.name] = picked.image; store.set(KEYS.imgCache, state.imgCache); }
+  openForm(null, { ...prefill, value: prefill.value ?? "" });
+  toast(prefill.value != null
+    ? `Pre-filled ${prefill.name} (${prefill.setCode || "no set"}) at ${money(prefill.value)}.`
+    : `Pre-filled ${prefill.name} — no honest price listed, enter your value.`);
+}
 
 function submitCardForm(event) {
   event.preventDefault();
@@ -1038,6 +1209,13 @@ function submitCardForm(event) {
   if (paidRaw !== "" && num(paidRaw) < 0) return fail("Paid each can't be negative — leave it blank if unknown.");
   error.hidden = true;
 
+  const editingCard = $("card-id").value ? cardById($("card-id").value) : null;
+  const valueNum = num(valueRaw);
+  const stamps = pendingValueMeta && valueNum === pendingValueMeta.value
+    ? { valueSource: pendingValueMeta.valueSource, valueUpdatedAt: new Date().toISOString() }
+    : editingCard && valueNum === editingCard.value
+      ? { valueSource: editingCard.valueSource, valueUpdatedAt: editingCard.valueUpdatedAt }
+      : { valueSource: "", valueUpdatedAt: "" };
   const data = normalizeCard({
     id: $("card-id").value ? Number($("card-id").value) : nextId(),
     name, setCode: $("set-code").value, rarity: $("rarity").value,
@@ -1045,7 +1223,9 @@ function submitCardForm(event) {
     quantity, paid: paidRaw === "" ? 0 : num(paidRaw), value: num(valueRaw),
     notes: $("notes").value.trim(),
     forTrade: $("for-trade").checked, forSale: $("for-sale").checked,
+    ...stamps,
   }, nextId());
+  pendingValueMeta = null;
   const editing = Boolean($("card-id").value);
   if (editing) state.cards = state.cards.map((c) => (c.id === data.id ? data : c));
   else state.cards.push(data);
@@ -1231,6 +1411,9 @@ function bindEvents() {
         const i = state.deck.lastIndexOf(name);
         if (i >= 0) { state.deck.splice(i, 1); saveDeck(); renderDeckView(); renderNavCounts(); }
       } break;
+      case "api-pick": showPrintingPicker(index); break;
+      case "api-printing": applyPrintingPick(index, el.dataset.printing); break;
+      case "api-back": if ($("api-search").value.trim().length >= 3) runApiSearch($("api-search").value.trim()); break;
       case "wish-remove": {
         const [removed] = state.wishlist.splice(Number(index), 1);
         saveWishlist(); renderDeckView();
@@ -1282,6 +1465,21 @@ function bindEvents() {
   $("form-close-btn").addEventListener("click", closeForm);
   $("cancel-btn").addEventListener("click", closeForm);
   $("card-form").addEventListener("submit", submitCardForm);
+  $("api-search").addEventListener("input", debounce((event) => {
+    const q = event.target.value.trim();
+    if (q.length < 3) {
+      apiSearchSeq++;
+      $("api-results").innerHTML = "";
+      $("api-search-status").textContent = q ? "Type at least 3 characters to search." : "";
+      return;
+    }
+    runApiSearch(q);
+  }, 300));
+  $("value").addEventListener("input", () => {
+    if (pendingValueMeta && num($("value").value) !== pendingValueMeta.value) {
+      pendingValueMeta = null; renderValueSourceNote();
+    }
+  });
 
   $("search").addEventListener("input", debounce(renderCollection, 150));
   $("rarity-filter").addEventListener("change", renderCollection);
@@ -1428,5 +1626,8 @@ if (typeof module !== "undefined" && module.exports) {
     escapeHtml, totalValue, totalPaid, gain, gainPct, banStatus, collectionTotals,
     deckReport, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS,
     BAN_STATUSES, BANLIST_TTL_MS, normalizeBanlistEntries, parseBanlistResponse,
-    validateBanlistRecord, resolveBanlist };
+    validateBanlistRecord, resolveBanlist,
+    API_CACHE_TTL_MS, API_CACHE_CAP, parsePrice, cheapestReprintPrice,
+    printingOptions, prefillFromPrinting, normalizeSearchResults,
+    apiCacheGet, apiCachePut };
 }

@@ -280,6 +280,9 @@ button.rank-row:hover { background: rgba(220, 38, 38, .1); }
 .field-wide { grid-column: span 2; }
 .check-field { flex-direction: row; gap: 22px; align-items: center; padding-bottom: 12px; }
 .form-error { color: var(--loss); font-weight: 700; margin-top: 12px; }
+.api-search { margin-bottom: 16px; }
+.api-search .rank-list { max-height: 340px; overflow-y: auto; }
+#value-source-note { margin-top: 12px; }
 .form-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 
 /* ---------- Filters / table / gallery ---------- */

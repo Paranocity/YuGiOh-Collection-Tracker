@@ -13,6 +13,8 @@ const {
   normalizeCard, normalizeCards, escapeHtml,
   banStatus, normalizeBanlistEntries, parseBanlistResponse,
   validateBanlistRecord, resolveBanlist, BANLIST_TTL_MS,
+  parsePrice, printingOptions, prefillFromPrinting,
+  normalizeSearchResults, apiCacheGet, apiCachePut, API_CACHE_TTL_MS,
 } = require("../app.js");
 
 describe("collectionTotals", () => {
@@ -213,6 +215,107 @@ describe("full banlist (parse / normalize / resolve)", () => {
   });
 });
 
+describe("search-and-add price honesty", () => {
+  const apiCard = {
+    name: "Dark Magician", type: "Normal Monster",
+    card_images: [{ image_url_small: "https://images.ygoprodeck.com/images/cards_small/46986414.jpg" }],
+    card_sets: [
+      { set_name: "2016 Mega-Tins", set_code: "CT13-EN003", set_rarity: "Ultra Rare", set_price: "6.97" },
+      { set_name: "No Price Set", set_code: "XXX-EN001", set_rarity: "Common", set_price: "0.00" },
+      { set_name: "Missing Price", set_code: "YYY-EN002", set_rarity: "Rare" },
+    ],
+    card_prices: [{ tcgplayer_price: "0.34" }],
+  };
+
+  test("parsePrice: 0.00/missing/junk are no-price, never $0", () => {
+    assert.equal(parsePrice("0.00"), null);
+    assert.equal(parsePrice("0"), null);
+    assert.equal(parsePrice(""), null);
+    assert.equal(parsePrice(undefined), null);
+    assert.equal(parsePrice(null), null);
+    assert.equal(parsePrice("junk"), null);
+    assert.equal(parsePrice("-5"), null);
+    assert.equal(parsePrice("6.97"), 6.97);
+    assert.equal(parsePrice("$1,200.50"), 1200.5);
+  });
+
+  test("printingOptions maps set_code/rarity/price, nulls fake prices", () => {
+    const opts = printingOptions(apiCard);
+    assert.equal(opts.length, 3);
+    assert.deepEqual(opts[0], { setCode: "CT13-EN003", setName: "2016 Mega-Tins",
+                                rarity: "Ultra Rare", price: 6.97 });
+    assert.equal(opts[1].price, null);
+    assert.equal(opts[2].price, null);
+    assert.deepEqual(printingOptions({}), []);
+    assert.deepEqual(printingOptions(null), []);
+  });
+
+  test("prefill uses the printing's set price when listed", () => {
+    const pre = prefillFromPrinting(apiCard, printingOptions(apiCard)[0]);
+    assert.equal(pre.name, "Dark Magician");
+    assert.equal(pre.setCode, "CT13-EN003");
+    assert.equal(pre.rarity, "Ultra Rare");
+    assert.equal(pre.value, 6.97);
+    assert.match(pre.valueSource, /set price \(CT13-EN003\)/);
+  });
+
+  test("prefill falls back to labeled cheapest-reprint only", () => {
+    const pre = prefillFromPrinting(apiCard, printingOptions(apiCard)[1]);
+    assert.equal(pre.value, 0.34);
+    assert.match(pre.valueSource, /cheapest-reprint/);
+    assert.match(pre.valueSource, /may not match this printing/);
+  });
+
+  test("prefill has no value when no honest price exists", () => {
+    const bare = { name: "Obscure Card", card_sets: [], card_prices: [{ tcgplayer_price: "0.00" }] };
+    const pre = prefillFromPrinting(bare, null);
+    assert.equal(pre.value, null);
+    assert.equal(pre.valueSource, "");
+  });
+
+  test("normalizeSearchResults shapes art/name/type and caps results", () => {
+    const json = { data: Array.from({ length: 25 }, (_, i) => ({
+      id: i, name: `Card ${i}`, type: "Spell Card",
+      card_images: [{ image_url_small: `https://images.ygoprodeck.com/x/${i}.jpg` }],
+    })) };
+    const out = normalizeSearchResults(json);
+    assert.equal(out.length, 20);
+    assert.equal(out[0].name, "Card 0");
+    assert.equal(out[0].type, "Spell Card");
+    assert.match(out[0].image, /0\.jpg$/);
+    assert.deepEqual(normalizeSearchResults({ error: "none" }), []);
+    assert.deepEqual(normalizeSearchResults(null), []);
+  });
+});
+
+describe("API response cache (2-day TTL, LRU)", () => {
+  test("get hits inside TTL, misses after, and touches LRU order", () => {
+    const now = 1_000_000_000_000;
+    let cache = apiCachePut({}, "a", { data: [1] }, now - 1000);
+    cache = apiCachePut(cache, "b", { data: [2] }, now - 500);
+    const hit = apiCacheGet(cache, "a", now);
+    assert.deepEqual(hit.data, { data: [1] });
+    assert.deepEqual(Object.keys(hit.cache), ["b", "a"]);   // a now newest
+    const stale = apiCacheGet(cache, "a", now + API_CACHE_TTL_MS);
+    assert.equal(stale.data, null);
+    assert.equal("a" in stale.cache, false);
+    assert.equal(apiCacheGet({}, "nope", now).data, null);
+    assert.equal(API_CACHE_TTL_MS, 2 * 24 * 60 * 60 * 1000);
+  });
+
+  test("put caps at ~200 entries, evicting least-recently-used", () => {
+    let cache = {};
+    for (let i = 0; i < 205; i++) cache = apiCachePut(cache, `q${i}`, i, 1000 + i);
+    assert.equal(Object.keys(cache).length, 200);
+    assert.equal("q0" in cache, false);
+    assert.equal("q204" in cache, true);
+    // Re-putting an existing key refreshes it instead of duplicating.
+    cache = apiCachePut(cache, "q5", "fresh", 9999);
+    assert.equal(Object.keys(cache).length, 200);
+    assert.equal(Object.keys(cache).at(-1), "q5");
+  });
+});
+
 describe("parseCSV / csvCell", () => {
   test("csvCell always quotes and doubles embedded quotes", () => {
     assert.equal(csvCell("Dark Magician"), '"Dark Magician"');
@@ -298,6 +401,17 @@ describe("normalizeCards / normalizeCard", () => {
     assert.equal(c.notes, "");
   });
 
+  test("value source stamps survive normalization, default empty", () => {
+    const c = normalizeCard({ id: 1, name: "A", value: 5,
+      valueSource: "YGOPRODeck set price (LOB-EN005)",
+      valueUpdatedAt: "2026-12-27T00:00:00.000Z" }, 1);
+    assert.equal(c.valueSource, "YGOPRODeck set price (LOB-EN005)");
+    assert.equal(c.valueUpdatedAt, "2026-12-27T00:00:00.000Z");
+    const old = normalizeCard({ id: 2, name: "B" }, 2);   // pre-Phase-1 save
+    assert.equal(old.valueSource, "");
+    assert.equal(old.valueUpdatedAt, "");
+  });
+
   test("non-object rows normalize instead of throwing", () => {
     const cards = normalizeCards([null, undefined, "junk", 42]);
     assert.equal(cards.length, 4);
@@ -335,6 +449,7 @@ describe("storage + compatibility guards", () => {
     assert.equal(KEYS.history, "ygo-value-history");
     assert.equal(KEYS.imgCache, "ygo-img-cache");
     assert.equal(KEYS.banlist, "ygo-banlist-v1");
+    assert.equal(KEYS.apiCache, "ygo-api-cache-v1");
   });
 
   test("store.set reports failure (false) when storage is unavailable", () => {

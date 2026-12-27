@@ -138,6 +138,13 @@
         <h3 id="form-title">Add card</h3>
         <button type="button" class="btn btn-ghost btn-small" id="form-close-btn">Close</button>
       </div>
+      <div class="api-search">
+        <label class="field">Search YGOPRODeck to pre-fill (optional)
+          <input id="api-search" type="search" placeholder="Card name, e.g. Dark Magician (min 3 characters)" autocomplete="off">
+        </label>
+        <p class="muted small" id="api-search-status" aria-live="polite"></p>
+        <div id="api-results" class="rank-list"></div>
+      </div>
       <form id="card-form" novalidate>
         <input type="hidden" id="card-id">
         <div class="form-grid">
@@ -187,6 +194,7 @@
             <label class="check"><input type="checkbox" id="for-sale"> For sale</label>
           </div>
         </div>
+        <p class="muted small" id="value-source-note" hidden></p>
         <p class="form-error" id="form-error" role="alert" hidden></p>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" id="save-btn">Add card</button>
