@@ -726,7 +726,7 @@ describe("PWA shell (static files)", () => {
     const sw = read("sw.js");
     assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
     assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
-    for (const file of ["./index.html", "./style.css?v=20261227-gallery-fix", "./app.js?v=20261227-gallery-fix",
+    for (const file of ["./index.html", "./style.css?v=20261227-gallery-hero-fix", "./app.js?v=20261227-gallery-hero-fix",
                         "./manifest.webmanifest", "./icon.svg",
                         "./banlist-snapshot.json"]) {
       assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
@@ -782,4 +782,13 @@ test("gallery art-stack overlaps and clips (no double images)", () => {
   assert.ok(app.includes(":not(.art-stack > .thumb-placeholder)"), "lookup must skip art-stack placeholders");
   assert.equal(app.includes("placeholderHTML(card.name, cls)"), false,
     "placeholder must not carry the img sizing class");
+});
+
+test("hero art is straight and hi-res (no tilt, no pixelation)", () => {
+  const fs2 = require("node:fs"); const path2 = require("node:path");
+  const css = fs2.readFileSync(path2.join(__dirname, "..", "style.css"), "utf8");
+  assert.equal(/\.hero-spotlight img \{[^}]*rotate\(/.test(css), false);
+  const { hiResArt } = require("../app.js");
+  assert.equal(hiResArt("https://images.ygoprodeck.com/images/cards_small/89631139.jpg"),
+               "https://images.ygoprodeck.com/images/cards/89631139.jpg");
 });

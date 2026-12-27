@@ -767,8 +767,10 @@ function placeholderHTML(name, extraCls = "") {
     `<span class="ph-initials">${escapeHtml(cardInitials(clean))}</span>` +
     `<span class="ph-name">${escapeHtml(clean)}</span></span>`;
 }
+const hiResArt = (src) => String(src || "").replace("/cards_small/", "/cards/");
 function thumbHTML(card, { button = true, cls = "thumb", eager = false } = {}) {
-  const src = remoteImage(card.name);
+  const large = cls === "hero-img" || cls === "";
+  const src = large ? hiResArt(remoteImage(card.name)) : remoteImage(card.name);
   // Initials placeholder renders immediately behind the art, so a
   // slow load never shows a blank red tile; art covers it on paint.
   const inner = src
@@ -2032,7 +2034,7 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { SAMPLE, IMG_MAP, NAME_ALIASES, BANLIST, cleanName, imgKey, cardInitials, slug, num, money, signedMoney,
     escapeHtml, totalValue, totalPaid, gain, gainPct, banStatus, collectionTotals,
-    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS,
+    deckReport, hiResArt, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS,
     BAN_STATUSES, BANLIST_TTL_MS, normalizeBanlistEntries, parseBanlistResponse,
     validateBanlistRecord, resolveBanlist,
     API_CACHE_TTL_MS, API_CACHE_CAP, parsePrice, cheapestReprintPrice,
