@@ -6,7 +6,13 @@
 <meta name="description" content="A Red-Eyes Black Dragon themed Yu-Gi-Oh! collection tracker: values, gains, deck building, wishlist and set insights.">
 <meta name="theme-color" content="#140606">
 <title>Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker</title>
-<link rel="icon" href="https://images.ygoprodeck.com/images/cards_small/74677422.jpg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Red-Eyes Vault">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -342,6 +348,7 @@
 
 <footer class="site-footer">
   <p>Built by Binyam Dirar — Yu-Gi-Oh! collector. Data saves locally in your browser; nothing is uploaded.</p>
+  <p class="muted small">Installable: use your browser's install icon or “Add to Home Screen”. After a first online load the app and card art you've seen work offline; search, prices and banlist refresh still need network. Export a backup (Collection tab) to move your vault to another device.</p>
   <p class="muted small">Shortcuts: <kbd>/</kbd> search · <kbd>N</kbd> new card · <kbd>1</kbd>–<kbd>3</kbd> sections · <kbd>G</kbd> gallery/table · <kbd>?</kbd> all shortcuts</p>
 </footer>
 
@@ -412,5 +419,15 @@
 <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
 
 <script src="app.js"></script>
+<script>
+  // Offline shell (PWA). Relative path so it scopes to the GitHub
+  // Pages subpath; http(s) only, so file:// and single-file previews
+  // simply skip it. Registration failure never blocks the app.
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    });
+  }
+</script>
 </body>
 </html>

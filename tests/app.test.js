@@ -689,3 +689,65 @@ describe("backup / restore", () => {
     assert.equal(current.cards.length, 2);           // inputs not mutated
   });
 });
+
+describe("PWA shell (static files)", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const root = path.join(__dirname, "..");
+  const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
+
+  test("manifest is valid, standalone, and fully relative (Pages subpath)", () => {
+    const manifest = JSON.parse(read("manifest.webmanifest"));
+    assert.equal(manifest.name, "Red-Eyes Vault");
+    assert.ok(manifest.short_name);
+    assert.equal(manifest.display, "standalone");
+    assert.equal(manifest.start_url, ".");
+    assert.equal(manifest.scope, ".");
+    assert.match(manifest.theme_color, /^#[0-9a-f]{6}$/i);
+    assert.match(manifest.background_color, /^#[0-9a-f]{6}$/i);
+    assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+    for (const icon of manifest.icons) {
+      assert.equal(icon.src.startsWith("/"), false, icon.src);
+      assert.equal(/^https?:/.test(icon.src), false, icon.src);
+      assert.ok(fs.existsSync(path.join(root, icon.src)), `missing ${icon.src}`);
+    }
+    assert.ok(manifest.icons.some((i) => (i.purpose || "").includes("maskable")));
+  });
+
+  test("icon.svg is a self-contained scalable icon", () => {
+    const svg = read("icon.svg");
+    assert.match(svg, /<svg[^>]+viewBox="0 0 512 512"/);
+    // No external references (the xmlns namespace URI is not a fetch).
+    assert.equal(/href\s*=/.test(svg), false);
+    assert.equal(svg.includes("<image"), false);
+  });
+
+  test("service worker: versioned caches, relative precache, API bypass", () => {
+    const sw = read("sw.js");
+    assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
+    assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
+    for (const file of ["./index.html", "./style.css", "./app.js",
+                        "./manifest.webmanifest", "./icon.svg",
+                        "./banlist-snapshot.json"]) {
+      assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
+    }
+    assert.equal(/"\/(index\.html|app\.js|style\.css)"/.test(sw), false,
+      "precache paths must be relative, not root-absolute");
+    // The YGOPRODeck API is bypassed entirely, never SW-cached.
+    assert.match(sw, /url\.hostname === "db\.ygoprodeck\.com"\) return;/);
+    // Card art gets its own capped runtime cache.
+    assert.match(sw, /images\.ygoprodeck\.com/);
+    assert.match(sw, /ART_CACHE_CAP = 300/);
+    // Activate cleans up caches from older versions.
+    assert.match(sw, /caches\.delete/);
+  });
+
+  test("index.html links the manifest and registers the SW guarded", () => {
+    const html = read("index.html");
+    assert.ok(html.includes('<link rel="manifest" href="manifest.webmanifest">'));
+    assert.match(html, /<meta name="theme-color" content="#[0-9a-f]{6}">/i);
+    assert.ok(html.includes('"serviceWorker" in navigator'));
+    assert.ok(html.includes('navigator.serviceWorker.register("sw.js")'));
+    assert.ok(html.includes("location.protocol"));   // http(s)-only guard
+  });
+});

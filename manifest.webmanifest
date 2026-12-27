@@ -1,0 +1,26 @@
+{
+    "background_color": "#0a0505",
+    "categories": [
+        "utilities",
+        "entertainment"
+    ],
+    "description": "A Red-Eyes Black Dragon themed Yu-Gi-Oh! collection tracker: values, gains, deck building, wishlist and set insights. Works offline after first load; your data stays on your device.",
+    "dir": "ltr",
+    "display": "standalone",
+    "icons": [
+        {
+            "src": "icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ],
+    "id": ".",
+    "lang": "en",
+    "name": "Red-Eyes Vault",
+    "orientation": "any",
+    "scope": ".",
+    "short_name": "Red-Eyes Vault",
+    "start_url": ".",
+    "theme_color": "#140606"
+}

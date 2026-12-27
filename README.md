@@ -99,6 +99,7 @@ dashboard:
   gallery/table, `?` shortcut panel, `Esc` close dialog
 - Responsive down to phones (no table overflow), accessible labels, focus
   states, ARIA tabs, reduced-motion support
+- **Installable PWA with an offline shell** (see "Install & offline")
 - Everything saves automatically in `localStorage`; nothing is uploaded.
   If a save fails (storage full/blocked), a persistent warning banner
   prompts you to export a backup instead of losing data silently
@@ -136,6 +137,44 @@ Either way, a backup of your *current* vault
 (`…-pre-import.json`) is downloaded automatically before anything is
 touched, so a mistaken import is undoable by re-importing that file.
 
+## Install & offline
+
+Red-Eyes Vault is an installable PWA (`manifest.webmanifest` +
+`sw.js`, all paths relative so it works from the GitHub Pages
+subpath). Use your browser's install icon or "Add to Home Screen";
+it opens standalone with the flame icon.
+
+What works offline, honestly scoped:
+
+- **Offline after a first online load:** the app shell (HTML/CSS/JS),
+  the bundled banlist snapshot, and card art you have already seen
+  (runtime-cached from `images.ygoprodeck.com`, capped at ~300
+  images, oldest trimmed). Your collection, deck, wishlist and
+  history are in `localStorage`, so they are there offline too.
+- **Still needs network:** YGOPRODeck search, price refresh and the
+  live banlist refresh. The service worker bypasses
+  `db.ygoprodeck.com` entirely — it never serves API responses past
+  the app's own TTL caches — so those features fail honestly offline
+  instead of showing stale prices as if they were current.
+- **Portability:** data is local to one browser on one device. The
+  JSON backup export above is how the vault moves or survives a
+  cleared browser; installing the PWA does not sync anything.
+
+Shell files use stale-while-revalidate (cached copy renders
+instantly, network copy refreshes it for next visit) under versioned
+cache names (`rev-shell-v1`, `rev-art-v1`); old caches are deleted
+when a new service worker activates. Service workers need http(s)
+(or localhost) — opening `index.html` as a `file://` page still
+works, just without the offline shell.
+
+Icon note: the manifest icon is a single SVG (`icon.svg`, purpose
+`any maskable`). Modern Chrome/Edge/Android accept SVG icons, but
+some browsers (notably iOS Safari's home-screen icon, and older
+Chrome install prompts that want 192px/512px PNGs) may fall back to
+a generic or screenshot icon. Adding PNG icons needs a regular git
+push of binary files; everything else about install/offline is
+unaffected.
+
 ## Data & compatibility
 
 Existing saved data keeps working. The original keys and shapes are
@@ -164,6 +203,8 @@ python3 -m http.server 8000
 - Card images: loaded directly from `images.ygoprodeck.com` (no local
   `images/` folder in the repo); unknown-card lookup via
   `db.ygoprodeck.com`
+- PWA: `manifest.webmanifest`, `sw.js` (versioned shell/art caches,
+  API bypass), `icon.svg` (any + maskable)
 - Tests: `node --test` (Node's built-in runner, zero dependencies);
   CI runs `node --check app.js` and `node --test` on push/PR
 
