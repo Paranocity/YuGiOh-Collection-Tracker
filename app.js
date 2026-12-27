@@ -115,6 +115,9 @@ const SAMPLE = [
   { id: 112, name: "Amazoness Swords Woman", setCode: "SHVI-EN027", rarity: "Common", quantity: 1, paid: 0.44, value: 0.70 },
 ];
 
+const IMG_MAP = {};
+function cleanName(n){ return n.replace(/\s*\[.*?\]\s*/g,"").trim(); }
+
 const KEY = "yugioh-collection-v3";
 let cards = load();
 const $ = (id) => document.getElementById(id);
@@ -157,7 +160,7 @@ function render() {
 
   $("cards-body").innerHTML = visible.map((c) => `
     <tr>
-      <td><div class="card-cell"><img class="thumb" alt="" loading="lazy" data-card="${escapeHtml(c.name)}" onclick="showCard(this)"><span>${escapeHtml(c.name)}</span></div></td>
+      <td><div class="card-cell"><img class="thumb" alt="" loading="lazy" src="${IMG_MAP[cleanName(c.name)]||""}" data-card="${escapeHtml(c.name)}" onclick="showCard(this)" onerror="this.style.visibility='hidden'"><span>${escapeHtml(c.name)}</span></div></td>
       <td>${escapeHtml(c.setCode || "-")}</td>
       <td>${escapeHtml(c.rarity)}</td>
       <td>${c.quantity}</td>
@@ -264,7 +267,6 @@ render();
 
 // Card images from the free YGOPRODeck database, cached in the browser
 const imgCache = JSON.parse(localStorage.getItem("ygo-img-cache") || "{}");
-function cleanName(n){ return n.replace(/\s*\[.*?\]\s*/g,"").trim(); }
 async function loadImages(){
   for (const img of document.querySelectorAll("img.thumb[data-card]")) {
     const name = cleanName(img.dataset.card);
