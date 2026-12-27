@@ -46,3 +46,17 @@ th, td { overflow-wrap: break-word; }
 .overlay { position:fixed; inset:0; background:rgba(0,0,0,.88); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:99; color:#fff; }
 .overlay img { max-width:86vw; max-height:78vh; border-radius:14px; box-shadow:0 20px 60px rgba(0,0,0,.7); }
 @media (max-width:700px){ .thumb{width:36px;height:52px;} }
+
+/* Dashboard */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:linear-gradient(145deg,#111827,#92400e);color:#fff;border:1px solid #f59e0b;border-radius:14px;padding:16px;text-align:center}
+.stat-value{font-size:24px;font-weight:800;color:#fbbf24}
+.stat-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#e2e8f0;margin-top:4px}
+.bar-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.bar-label{width:120px;font-weight:700;font-size:13px}
+.bar-track{flex:1;background:#1e293b;border:1px solid #f59e0b;border-radius:999px;height:18px;overflow:hidden}
+.bar{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}
+.bar-count{width:34px;font-weight:800;color:#fbbf24}
+.check-row{display:flex;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid #334155}
+#price-chart{width:100%;height:auto;background:#0f172a;border:1px solid #334155;border-radius:12px}
+@media(max-width:700px){.bar-label{width:88px;font-size:11px}.stat-value{font-size:19px}}

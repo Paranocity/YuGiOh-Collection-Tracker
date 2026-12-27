@@ -290,3 +290,58 @@ window.showCard = function(img){
 const _render = render;
 render = function(){ _render(); loadImages(); };
 render();
+
+// ===== Dashboard + price history =====
+function renderDashboard(){
+  const value=cards.reduce((s,c)=>s+totalValue(c),0);
+  const paid=cards.reduce((s,c)=>s+totalPaid(c),0);
+  const count=cards.reduce((s,c)=>s+c.quantity,0);
+  const profit=value-paid, pct=paid?profit/paid*100:0;
+  const top=[...cards].sort((a,b)=>totalValue(b)-totalValue(a))[0];
+  const stats=[["Total Value",money(value)],["Total Paid",money(paid)],
+    ["Profit / Loss",(profit>=0?"+":"-")+money(Math.abs(profit))],
+    ["Return",(pct>=0?"+":"")+pct.toFixed(1)+"%"],
+    ["Cards Owned",count],["Unique Cards",cards.length],
+    ["Top Card",top?money(totalValue(top)):"-"]];
+  document.getElementById("stats").innerHTML=stats.map(([l,v])=>
+    `<div class="stat"><div class="stat-value">${v}</div><div class="stat-label">${l}</div></div>`).join("");
+  const rar={}; cards.forEach(c=>rar[c.rarity]=(rar[c.rarity]||0)+c.quantity);
+  const max=Math.max(1,...Object.values(rar));
+  document.getElementById("rarity-chart").innerHTML=Object.entries(rar).sort((a,b)=>b[1]-a[1]).map(([r,n])=>
+    `<div class="bar-row"><span class="bar-label">${escapeHtml(r)}</span><span class="bar-track"><span class="bar" style="width:${Math.round(n/max*100)}%"></span></span><span class="bar-count">${n}</span></div>`).join("");
+  document.getElementById("top5").innerHTML=[...cards].sort((a,b)=>totalValue(b)-totalValue(a)).slice(0,5)
+    .map((c,i)=>`<div class="check-row"><span>${i+1}. ${escapeHtml(c.name)}</span><b>${money(totalValue(c))}</b></div>`).join("");
+  drawChart(value);
+}
+function drawChart(currentValue){
+  let hist=JSON.parse(localStorage.getItem("ygo-value-history")||"null");
+  if(!hist){
+    // Sample 30-day history for the demo; real snapshots replace it going forward.
+    hist=[]; let v=currentValue*0.88;
+    for(let d=30;d>=1;d--){ v*=1+(Math.sin(d)*0.006+0.004); hist.push({date:new Date(Date.now()-d*864e5).toISOString().slice(0,10),value:Math.round(v*100)/100,sample:true}); }
+  }
+  const today=new Date().toISOString().slice(0,10);
+  const last=hist[hist.length-1];
+  if(!last||last.date!==today) hist.push({date:today,value:currentValue});
+  else last.value=currentValue;
+  localStorage.setItem("ygo-value-history",JSON.stringify(hist.slice(-90)));
+  document.getElementById("chart-note").textContent="Daily snapshots save automatically. Early points are sample history for the demo.";
+  const cv=document.getElementById("price-chart"),ctx=cv.getContext("2d");
+  const W=cv.width,H=cv.height,pad=46; ctx.clearRect(0,0,W,H);
+  const vals=hist.map(h=>h.value),min=Math.min(...vals)*0.98,max=Math.max(...vals)*1.02;
+  ctx.strokeStyle="#334155";ctx.fillStyle="#94a3b8";ctx.font="13px system-ui";
+  for(let i=0;i<=4;i++){const y=pad+(H-2*pad)*i/4;const val=max-(max-min)*i/4;
+    ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-pad,y);ctx.stroke();
+    ctx.fillText("$"+Math.round(val),4,y+4);}
+  ctx.beginPath();ctx.strokeStyle="#f59e0b";ctx.lineWidth=3;
+  hist.forEach((h,i)=>{const x=pad+(W-2*pad)*i/Math.max(1,hist.length-1);
+    const y=pad+(H-2*pad)*(1-(h.value-min)/(max-min)); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.stroke();
+  ctx.lineTo(W-pad,H-pad);ctx.lineTo(pad,H-pad);ctx.closePath();
+  ctx.fillStyle="rgba(245,158,11,.18)";ctx.fill();
+  ctx.fillStyle="#e2e8f0";ctx.fillText(hist[0].date,pad,H-14);
+  const lastDate=hist[hist.length-1].date;ctx.fillText(lastDate,W-pad-72,H-14);
+}
+const _renderDash=render;
+render=function(){_renderDash();renderDashboard();};
+render();
