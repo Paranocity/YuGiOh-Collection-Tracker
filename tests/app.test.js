@@ -726,7 +726,7 @@ describe("PWA shell (static files)", () => {
     const sw = read("sw.js");
     assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
     assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
-    for (const file of ["./index.html", "./style.css?v=20261227-gallery-hero-fix", "./app.js?v=20261227-gallery-hero-fix",
+    for (const file of ["./index.html", "./style.css?v=20261227-gallery-hero-theme", "./app.js?v=20261227-gallery-hero-theme",
                         "./manifest.webmanifest", "./icon.svg",
                         "./banlist-snapshot.json"]) {
       assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
@@ -791,4 +791,13 @@ test("hero art is straight and hi-res (no tilt, no pixelation)", () => {
   const { hiResArt } = require("../app.js");
   assert.equal(hiResArt("https://images.ygoprodeck.com/images/cards_small/89631139.jpg"),
                "https://images.ygoprodeck.com/images/cards/89631139.jpg");
+});
+
+test("theme is black / orange / white (owner request)", () => {
+  const fs2 = require("node:fs"); const path2 = require("node:path");
+  const css = fs2.readFileSync(path2.join(__dirname, "..", "style.css"), "utf8");
+  assert.match(css, /--bg: #050505;/);
+  assert.match(css, /--crimson: #f97316;/); // orange accent token
+  assert.match(css, /--text: #ffffff;/);
+  assert.equal(css.includes("#dc2626"), false, "old crimson red gone");
 });

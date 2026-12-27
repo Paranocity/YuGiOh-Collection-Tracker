@@ -20,8 +20,8 @@ const ART_CACHE_CAP = 300;   // card-art entries; oldest trimmed past this
 const SHELL_FILES = [
   "./",
   "./index.html",
-  "./style.css?v=20261227-gallery-hero-fix",
-  "./app.js?v=20261227-gallery-hero-fix",
+  "./style.css?v=20261227-gallery-hero-theme",
+  "./app.js?v=20261227-gallery-hero-theme",
   "./manifest.webmanifest",
   "./icon.svg",
   "./banlist-snapshot.json",

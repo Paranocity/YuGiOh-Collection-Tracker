@@ -1,5 +1,5 @@
 {
-    "background_color": "#0a0505",
+    "background_color": "#050505",
     "categories": [
         "utilities",
         "entertainment"
@@ -22,5 +22,5 @@
     "scope": ".",
     "short_name": "Red-Eyes Vault",
     "start_url": ".",
-    "theme_color": "#140606"
+    "theme_color": "#050505"
 }
