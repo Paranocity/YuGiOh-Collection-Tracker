@@ -315,6 +315,55 @@ function apiCachePut(cache, key, data, now = Date.now(), cap = API_CACHE_CAP) {
   return c;
 }
 
+/* ---------- Price refresh (pure) ----------
+   Opt-in only, never a silent overwrite: buildPriceDiffs proposes,
+   the user applies all or per-card, applyPriceDiffs stamps
+   valueUpdatedAt + valueSource. Same price honesty as search:
+   matching printing's set_price first, labeled cheapest-reprint
+   fallback second, no price = no proposal. */
+function priceForCard(card, apiCard) {
+  if (!apiCard) return null;
+  const code = String(card?.setCode || "").trim().toUpperCase();
+  const printings = printingOptions(apiCard);
+  const match = code ? printings.find((pr) => pr.setCode === code) : null;
+  if (match?.price != null) {
+    return { price: match.price, source: `YGOPRODeck set price (${match.setCode})` };
+  }
+  const fallback = cheapestReprintPrice(apiCard);
+  if (fallback != null) {
+    return { price: fallback,
+      source: match
+        ? "YGOPRODeck cheapest-reprint price (tcgplayer_price) — this printing has no set price"
+        : "YGOPRODeck cheapest-reprint price (tcgplayer_price) — no matching printing found" };
+  }
+  return null;
+}
+/** apiByKey: {imgKey(cardName): apiCard}. Only real changes proposed. */
+function buildPriceDiffs(cards, apiByKey) {
+  const diffs = [], noPrice = [];
+  for (const card of cards) {
+    const apiCard = apiByKey?.[imgKey(NAME_ALIASES[cleanName(card.name)] || card.name)]
+      || apiByKey?.[imgKey(card.name)] || null;
+    const found = priceForCard(card, apiCard);
+    if (!found) { noPrice.push(card.id); continue; }
+    if (Math.abs(found.price - num(card.value)) < 0.005) continue;
+    diffs.push({ id: card.id, name: card.name, setCode: card.setCode || "",
+                 oldValue: num(card.value), newValue: found.price, source: found.source });
+  }
+  return { diffs, noPrice };
+}
+/** ids=null applies every diff; otherwise only the listed card ids. */
+function applyPriceDiffs(cards, diffs, ids = null, nowISO = new Date().toISOString()) {
+  const wanted = ids == null ? null : new Set(ids.map(Number));
+  const byId = new Map(diffs.filter((d) => !wanted || wanted.has(Number(d.id)))
+                          .map((d) => [Number(d.id), d]));
+  return cards.map((card) => {
+    const d = byId.get(Number(card.id));
+    return d ? { ...card, value: d.newValue, valueUpdatedAt: nowISO, valueSource: d.source }
+             : card;
+  });
+}
+
 /** Collection totals. Gain/return only count cards with a known cost
  *  basis (paid > 0), so cards with unknown cost don't fake a profit. */
 function collectionTotals(cards) {
@@ -1038,7 +1087,7 @@ function openCardDialog(card) {
         <div>${rarityBadge(card.rarity)} ${flagBadges(card)}</div>
         <dl class="detail-list">
           <dt>Quantity</dt><dd>${card.quantity}</dd>
-          <dt>Value each</dt><dd>${money(card.value)}</dd>
+          <dt>Value each</dt><dd>${money(card.value)}${card.valueSource ? `<div class="card-sub">${escapeHtml(card.valueSource)}${card.valueUpdatedAt ? ` · updated ${card.valueUpdatedAt.slice(0, 10)}` : ""}</div>` : ""}</dd>
           <dt>Total value</dt><dd><strong>${money(totalValue(card))}</strong>${t.value ? ` (${(totalValue(card) / t.value * 100).toFixed(1)}% of vault)` : ""}</dd>
           <dt>Paid each</dt><dd>${hasPaid(card) ? money(card.paid) : "Not recorded"}</dd>
           <dt>Gain / loss</dt><dd>${hasPaid(card) ? `${signedMoney(gain(card))} (${gainPct(card) >= 0 ? "+" : ""}${gainPct(card).toFixed(1)}%)` : "—"}</dd>
@@ -1285,6 +1334,70 @@ async function copyText(text, doneMsg) {
   }
 }
 
+/* ---------- Price refresh (opt-in, diff review) ---------- */
+let pendingPriceDiffs = [];
+async function refreshPrices() {
+  if (!state.cards.length) return toast("No cards to refresh yet.");
+  const names = [...new Map(state.cards.map((c) => {
+    const canonical = NAME_ALIASES[cleanName(c.name)] || cleanName(c.name);
+    return [imgKey(canonical), canonical];
+  })).values()];
+  const ok = await confirmDialog("Refresh prices?",
+    `Look up current YGOPRODeck prices for ${names.length} unique card${names.length === 1 ? "" : "s"} ` +
+    `(cached responses are reused for 2 days). Nothing changes until you review the old → new list and apply it.`,
+    "Look up prices");
+  if (!ok) return;
+  toast("Looking up prices…");
+  const apiByKey = {};
+  let cursor = 0;
+  async function worker() {
+    while (cursor < names.length) {
+      const name = names[cursor++];
+      const json = await fetchApiCached(`name:${name.toLowerCase()}`,
+        `https://db.ygoprodeck.com/api/v7/cardinfo.php?name=${encodeURIComponent(name)}`);
+      const hit = Array.isArray(json?.data)
+        ? json.data.find((c) => imgKey(c.name) === imgKey(name)) || json.data[0] : null;
+      if (hit) apiByKey[imgKey(name)] = hit;
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, names.length) }, worker));
+  const { diffs, noPrice } = buildPriceDiffs(state.cards, apiByKey);
+  pendingPriceDiffs = diffs;
+  if (!diffs.length) {
+    return toast(noPrice.length === state.cards.length
+      ? "No prices found (offline, or no listed prices) — nothing changed."
+      : "Prices are already up to date — no changes to apply.");
+  }
+  renderPriceDiffs(noPrice.length);
+  $("price-dialog").showModal();
+}
+function renderPriceDiffs(noPriceCount = 0) {
+  $("price-diff-note").textContent =
+    `${pendingPriceDiffs.length} proposed change${pendingPriceDiffs.length === 1 ? "" : "s"}. ` +
+    `Apply all, apply per card, or close to keep your current values.` +
+    (noPriceCount ? ` ${noPriceCount} card${noPriceCount === 1 ? " has" : "s have"} no listed price and will not change.` : "");
+  $("price-diff-list").innerHTML = pendingPriceDiffs.length
+    ? pendingPriceDiffs.map((d) => `
+      <div class="rank-row">
+        <span class="rank-main"><span class="rank-name">${escapeHtml(d.name)}</span>
+        <span class="rank-sub">${escapeHtml(d.setCode || "No set code")} · ${escapeHtml(d.source)}</span></span>
+        <span class="rank-value">${money(d.oldValue)} → ${money(d.newValue)}
+        <span class="sub ${d.newValue >= d.oldValue ? "gain" : "loss"}">${signedMoney(d.newValue - d.oldValue)}</span></span>
+        <button type="button" class="btn-mini primary" data-action="price-apply-one" data-id="${d.id}">Apply</button>
+      </div>`).join("")
+    : `<p class="empty-note">All proposed changes applied.</p>`;
+  $("price-apply-all").hidden = !pendingPriceDiffs.length;
+}
+function applyPendingPrices(ids = null) {
+  const count = ids == null ? pendingPriceDiffs.length : ids.length;
+  state.cards = applyPriceDiffs(state.cards, pendingPriceDiffs, ids);
+  pendingPriceDiffs = ids == null ? []
+    : pendingPriceDiffs.filter((d) => !ids.map(Number).includes(Number(d.id)));
+  saveCards(); renderAll(); renderPriceDiffs();
+  toast(`Updated ${count} price${count === 1 ? "" : "s"}.`);
+  if (!pendingPriceDiffs.length) $("price-dialog").close();
+}
+
 /* ---------- CSV import / export ---------- */
 function exportCSV() {
   const rows = [["Card", "Set Code", "Rarity", "Quantity", "Paid Each", "Value Each", "Total Value",
@@ -1411,6 +1524,7 @@ function bindEvents() {
         const i = state.deck.lastIndexOf(name);
         if (i >= 0) { state.deck.splice(i, 1); saveDeck(); renderDeckView(); renderNavCounts(); }
       } break;
+      case "price-apply-one": applyPendingPrices([Number(id)]); break;
       case "api-pick": showPrintingPicker(index); break;
       case "api-printing": applyPrintingPick(index, el.dataset.printing); break;
       case "api-back": if ($("api-search").value.trim().length >= 3) runApiSearch($("api-search").value.trim()); break;
@@ -1494,6 +1608,9 @@ function bindEvents() {
   $("view-gallery-btn").addEventListener("click", () => setViewMode("gallery"));
 
   $("export-btn").addEventListener("click", exportCSV);
+  $("refresh-prices-btn").addEventListener("click", refreshPrices);
+  $("price-apply-all").addEventListener("click", () => applyPendingPrices(null));
+  $("price-close").addEventListener("click", () => $("price-dialog").close());
   $("storage-export-btn").addEventListener("click", exportCSV);
   $("storage-warning-dismiss").addEventListener("click", () => { $("storage-warning").hidden = true; });
   $("ygo-import").addEventListener("change", (e) => {
@@ -1629,5 +1746,6 @@ if (typeof module !== "undefined" && module.exports) {
     validateBanlistRecord, resolveBanlist,
     API_CACHE_TTL_MS, API_CACHE_CAP, parsePrice, cheapestReprintPrice,
     printingOptions, prefillFromPrinting, normalizeSearchResults,
-    apiCacheGet, apiCachePut };
+    apiCacheGet, apiCachePut,
+    priceForCard, buildPriceDiffs, applyPriceDiffs };
 }

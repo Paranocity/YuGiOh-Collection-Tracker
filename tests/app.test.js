@@ -15,6 +15,7 @@ const {
   validateBanlistRecord, resolveBanlist, BANLIST_TTL_MS,
   parsePrice, printingOptions, prefillFromPrinting,
   normalizeSearchResults, apiCacheGet, apiCachePut, API_CACHE_TTL_MS,
+  priceForCard, buildPriceDiffs, applyPriceDiffs,
 } = require("../app.js");
 
 describe("collectionTotals", () => {
@@ -313,6 +314,68 @@ describe("API response cache (2-day TTL, LRU)", () => {
     cache = apiCachePut(cache, "q5", "fresh", 9999);
     assert.equal(Object.keys(cache).length, 200);
     assert.equal(Object.keys(cache).at(-1), "q5");
+  });
+});
+
+describe("price refresh (diff, never silent)", () => {
+  const apiCard = {
+    name: "Dark Magician",
+    card_sets: [
+      { set_name: "2016 Mega-Tins", set_code: "CT13-EN003", set_rarity: "Ultra Rare", set_price: "6.97" },
+      { set_name: "No Price", set_code: "XXX-EN001", set_rarity: "Common", set_price: "0.00" },
+    ],
+    card_prices: [{ tcgplayer_price: "0.34" }],
+  };
+  const cards = [
+    { id: 1, name: "Dark Magician", setCode: "CT13-EN003", value: 5 },
+    { id: 2, name: "Dark Magician", setCode: "XXX-EN001", value: 9 },
+    { id: 3, name: "Dark Magician", setCode: "ZZZ-EN999", value: 6.97 },
+    { id: 4, name: "Unknown Card", setCode: "", value: 3 },
+  ];
+  const apiByKey = { "dark magician": apiCard };
+
+  test("priceForCard: matching printing first, labeled fallback otherwise", () => {
+    assert.deepEqual(priceForCard(cards[0], apiCard),
+      { price: 6.97, source: "YGOPRODeck set price (CT13-EN003)" });
+    const noSetPrice = priceForCard(cards[1], apiCard);
+    assert.equal(noSetPrice.price, 0.34);
+    assert.match(noSetPrice.source, /cheapest-reprint.*no set price/);
+    const noMatch = priceForCard(cards[2], apiCard);
+    assert.match(noMatch.source, /cheapest-reprint.*no matching printing/);
+    assert.equal(priceForCard(cards[0], null), null);
+    assert.equal(priceForCard(cards[0],
+      { card_sets: [], card_prices: [{ tcgplayer_price: "0.00" }] }), null);
+  });
+
+  test("buildPriceDiffs proposes only real changes, lists no-price cards", () => {
+    const { diffs, noPrice } = buildPriceDiffs(cards, apiByKey);
+    assert.deepEqual(diffs.map((d) => [d.id, d.oldValue, d.newValue]),
+      [[1, 5, 6.97], [2, 9, 0.34], [3, 6.97, 0.34]]);
+    assert.deepEqual(noPrice, [4]);
+    // Already at the set price: no diff proposed.
+    const settled = buildPriceDiffs(
+      [{ id: 9, name: "Dark Magician", setCode: "CT13-EN003", value: 6.97 }], apiByKey);
+    assert.deepEqual(settled.diffs, []);
+    assert.deepEqual(buildPriceDiffs(cards, {}).noPrice, [1, 2, 3, 4]);
+  });
+
+  test("applyPriceDiffs apply-all stamps value, source and date", () => {
+    const { diffs } = buildPriceDiffs(cards, apiByKey);
+    const out = applyPriceDiffs(cards, diffs, null, "2026-12-27T12:00:00.000Z");
+    assert.equal(out[0].value, 6.97);
+    assert.equal(out[0].valueUpdatedAt, "2026-12-27T12:00:00.000Z");
+    assert.match(out[0].valueSource, /set price/);
+    assert.equal(out[3], cards[3]);          // untouched, same object
+    assert.equal(cards[0].value, 5);          // input not mutated
+  });
+
+  test("applyPriceDiffs per-card applies only the chosen ids", () => {
+    const { diffs } = buildPriceDiffs(cards, apiByKey);
+    const out = applyPriceDiffs(cards, diffs, [2], "2026-12-27T12:00:00.000Z");
+    assert.equal(out[0].value, 5);
+    assert.equal(out[1].value, 0.34);
+    assert.match(out[1].valueSource, /cheapest-reprint/);
+    assert.equal(out[2].value, 6.97);
   });
 });
 

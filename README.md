@@ -65,6 +65,12 @@ dashboard:
   local `images/` folder in this repo); unknown cards are looked up via
   the free YGOPRODeck API and cached, and a styled card-back tile shows
   if art can't load
+- **Price refresh** (opt-in button): looks up current YGOPRODeck prices,
+  shows an old → new diff list, and only applies what you choose
+  (apply-all or per-card) — never a silent overwrite. Applied prices are
+  stamped with `valueUpdatedAt` + `valueSource`; matching-printing
+  `set_price` wins, cheapest-reprint is a labeled fallback, and cards
+  with no listed price are left untouched
 - CSV export and import (proper quoted-CSV parsing, flexible headers,
   undoable), reset-to-sample with undo, delete with undo
 

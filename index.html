@@ -126,6 +126,7 @@
         <h2 class="section-title">My Collection <span class="count-pill" id="count"></span></h2>
       </div>
       <div class="toolbar-actions">
+        <button type="button" class="btn btn-ghost" id="refresh-prices-btn">Refresh prices</button>
         <button type="button" class="btn btn-ghost" id="export-btn">Export CSV</button>
         <label class="btn btn-ghost file-btn" for="ygo-import">Import CSV</label>
         <input id="ygo-import" type="file" accept=".csv,text/csv" class="visually-hidden">
@@ -342,6 +343,16 @@
 
 <dialog id="card-dialog" class="dialog card-dialog" aria-labelledby="dialog-title">
   <div id="dialog-body"></div>
+</dialog>
+
+<dialog id="price-dialog" class="dialog" aria-labelledby="price-title">
+  <h3 id="price-title">Price refresh — review changes</h3>
+  <p class="muted small" id="price-diff-note"></p>
+  <div id="price-diff-list" class="rank-list api-search"></div>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" id="price-apply-all">Apply all</button>
+    <button type="button" class="btn btn-ghost" id="price-close">Close without applying</button>
+  </div>
 </dialog>
 
 <dialog id="confirm-dialog" class="dialog confirm-dialog" aria-labelledby="confirm-title">
