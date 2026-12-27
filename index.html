@@ -3,109 +3,352 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Yu-Gi-Oh! Collection Tracker</title>
+<meta name="description" content="A Red-Eyes Black Dragon themed Yu-Gi-Oh! collection tracker: values, gains, deck building, wishlist and set insights.">
+<meta name="theme-color" content="#140606">
+<title>Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker</title>
+<link rel="icon" href="images/74677422.jpg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Yu-Gi-Oh! Collection Tracker</h1>
-  <p>Track your cards, what you paid, what they're worth now, and your total gain or loss.</p>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="#dashboard" data-nav="dashboard" aria-label="Red-Eyes Vault home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M12 2c1 4-3 5.5-3 9a3 3 0 0 0 6 0c0-1.2-.6-2.2-1.2-3.2C16 9.6 18 11.8 18 15a6 6 0 0 1-12 0c0-5 4.5-7.5 6-13Z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text">
+        <strong>Red-Eyes Vault</strong>
+        <small>Yu-Gi-Oh! Collection Tracker</small>
+      </span>
+    </a>
+
+    <nav class="main-nav" aria-label="Primary">
+      <div class="nav-tabs" role="tablist" aria-label="Sections">
+        <button type="button" role="tab" id="tab-dashboard" data-nav="dashboard" aria-controls="view-dashboard" aria-selected="true">Dashboard</button>
+        <button type="button" role="tab" id="tab-collection" data-nav="collection" aria-controls="view-collection" aria-selected="false" tabindex="-1">Collection <span class="nav-count" id="nav-collection-count"></span></button>
+        <button type="button" role="tab" id="tab-deck" data-nav="deck" aria-controls="view-deck" aria-selected="false" tabindex="-1">Deck &amp; Wishlist <span class="nav-count" id="nav-deck-count"></span></button>
+      </div>
+    </nav>
+
+    <div class="header-actions">
+      <button type="button" class="btn btn-ghost btn-icon" id="shortcuts-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+      <button type="button" class="btn btn-primary" id="header-add-btn">+ Add card</button>
+    </div>
+  </div>
 </header>
 
-<main>
-  <section class="card" id="dashboard">
-    <h2>Collection Dashboard</h2>
-    <div class="stats" id="stats"></div>
-    <h3>Value History</h3>
-    <canvas id="price-chart" width="880" height="280"></canvas>
-    <p class="muted" id="chart-note"></p>
-    <h3>Rarity Breakdown</h3>
-    <div id="rarity-chart"></div>
-    <h3>Top 5 Cards</h3>
-    <div id="top5"></div>
-  </section>
-  <section class="card">
-    <h2 id="form-title">Add Card</h2>
-    <form id="card-form">
-      <input type="hidden" id="card-id">
-      <label>Card name
-        <input id="name" required placeholder="e.g. Blue-Eyes White Dragon">
-      </label>
-      <label>Set code
-        <input id="set-code" placeholder="e.g. 20AP-JP000">
-      </label>
-      <label>Rarity
-        <select id="rarity">
-          <option>Common</option>
-          <option>Rare</option>
-          <option>Super Rare</option>
-          <option>Ultra Rare</option>
-          <option>Secret Rare</option>
-          <option>Ghost Rare</option>
-          <option>Other</option>
-        </select>
-      </label>
-      <label>Quantity
-        <input id="quantity" type="number" min="1" step="1" value="1" required>
-      </label>
-      <label>Paid each ($)
-        <input id="paid" type="number" step="0.01" min="0" placeholder="0.00">
-      </label>
-      <label>Value each ($)
-        <input id="value" type="number" step="0.01" min="0" required placeholder="0.00">
-      </label>
-      <div class="row">
-        <button type="submit" id="save-btn">Add Card</button>
-        <button type="button" id="cancel-btn" class="secondary" hidden>Cancel Edit</button>
+<main id="main" class="page">
+
+  <!-- ============ DASHBOARD ============ -->
+  <section id="view-dashboard" class="view" role="tabpanel" aria-labelledby="tab-dashboard">
+    <div class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Potential, unleashed</p>
+        <h1>Your collection,<br><span class="ember-text">burning bright.</span></h1>
+        <p class="hero-sub">Track what you own, what you paid, and what it is worth now — with deck legality, wishlist targets and value insights in one vault.</p>
+        <div class="hero-value">
+          <span class="hero-value-label">Total collection value</span>
+          <span class="hero-value-amount" id="hero-total">—</span>
+          <span class="hero-value-meta" id="hero-meta"></span>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn btn-primary" data-nav="collection">Browse collection</button>
+          <button type="button" class="btn btn-ghost" id="share-btn">Share summary</button>
+          <button type="button" class="btn btn-ghost" id="print-btn">Print summary</button>
+        </div>
       </div>
-    </form>
+      <figure class="hero-spotlight" id="hero-spotlight" aria-label="Top card spotlight"></figure>
+    </div>
+
+    <div class="notice" id="sample-notice" hidden></div>
+
+    <div class="stat-grid" id="stats" aria-label="Collection statistics"></div>
+
+    <div class="grid-2">
+      <article class="panel">
+        <div class="panel-head">
+          <h2>Value history</h2>
+          <span class="panel-tag" id="chart-range"></span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="price-chart" role="img" aria-label="Line chart of total collection value over time"></canvas>
+          <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+        </div>
+        <p class="muted small" id="chart-note"></p>
+      </article>
+
+      <article class="panel">
+        <div class="panel-head"><h2>Top 5 cards</h2><span class="panel-tag">by total value</span></div>
+        <div id="top5" class="rank-list"></div>
+      </article>
+    </div>
+
+    <div class="grid-3">
+      <article class="panel">
+        <div class="panel-head"><h2>Biggest gainers</h2><span class="panel-tag">paid vs. value</span></div>
+        <div id="gainers" class="rank-list"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Biggest dips</h2><span class="panel-tag">paid vs. value</span></div>
+        <div id="losers" class="rank-list"></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>Value by rarity</h2><span class="panel-tag">share of value</span></div>
+        <div id="rarity-value"></div>
+      </article>
+    </div>
+
+    <article class="panel">
+      <div class="panel-head"><h2>Rarity breakdown</h2><span class="panel-tag">cards owned</span></div>
+      <div id="rarity-chart" class="rarity-grid"></div>
+    </article>
   </section>
 
-  <section class="card">
-    <div class="row space">
-      <h2>My Collection <span id="count"></span></h2>
-      <div class="row">
-        <button id="export-btn" class="secondary">Export CSV</button>
-        <button id="reset-btn" class="secondary">Reset Sample Data</button>
+  <!-- ============ COLLECTION ============ -->
+  <section id="view-collection" class="view" role="tabpanel" aria-labelledby="tab-collection" hidden>
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">The vault</p>
+        <h2 class="section-title">My Collection <span class="count-pill" id="count"></span></h2>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" class="btn btn-ghost" id="export-btn">Export CSV</button>
+        <label class="btn btn-ghost file-btn" for="ygo-import">Import CSV</label>
+        <input id="ygo-import" type="file" accept=".csv,text/csv" class="visually-hidden">
+        <button type="button" class="btn btn-ghost btn-danger-ghost" id="reset-btn">Reset sample data</button>
       </div>
     </div>
-    <div class="row">
-      <input id="search" placeholder="Search name, set code, or rarity...">
-      <select id="sort">
-        <option value="value-desc">Sort: Highest value</option>
-        <option value="value-asc">Sort: Lowest value</option>
-        <option value="name">Sort: Name A-Z</option>
-        <option value="gain-desc">Sort: Biggest gain</option>
-      </select>
-    </div>
-    <table>
-      <thead>
-        <tr><th>Card</th><th>Set</th><th>Rarity</th><th>Qty</th><th>Paid</th><th>Value</th><th>Gain/Loss</th><th>Actions</th></tr>
-      </thead>
-      <tbody id="cards-body"></tbody>
-    </table>
-    <p id="empty" hidden>No cards match. Add one above or clear your search.</p>
-    <p class="muted" id="summary"></p>
+
+    <article class="panel form-panel" id="form-panel" hidden>
+      <div class="panel-head">
+        <h3 id="form-title">Add card</h3>
+        <button type="button" class="btn btn-ghost btn-small" id="form-close-btn">Close</button>
+      </div>
+      <form id="card-form" novalidate>
+        <input type="hidden" id="card-id">
+        <div class="form-grid">
+          <label class="field field-wide">Card name *
+            <input id="name" required placeholder="e.g. Blue-Eyes White Dragon" autocomplete="off">
+          </label>
+          <label class="field">Set code
+            <input id="set-code" placeholder="e.g. 20AP-JP000" autocomplete="off">
+          </label>
+          <label class="field">Rarity
+            <select id="rarity"></select>
+          </label>
+          <label class="field">Condition
+            <select id="condition">
+              <option value="">Not recorded</option>
+              <option>Near Mint</option>
+              <option>Lightly Played</option>
+              <option>Moderately Played</option>
+              <option>Heavily Played</option>
+              <option>Damaged</option>
+              <option>Graded</option>
+            </select>
+          </label>
+          <label class="field">Edition
+            <select id="edition">
+              <option value="">Not recorded</option>
+              <option>1st Edition</option>
+              <option>Unlimited</option>
+              <option>Limited Edition</option>
+              <option>Promo</option>
+            </select>
+          </label>
+          <label class="field">Quantity *
+            <input id="quantity" type="number" min="1" step="1" value="1" required>
+          </label>
+          <label class="field">Paid each ($)
+            <input id="paid" type="number" step="0.01" min="0" placeholder="Leave blank if unknown">
+          </label>
+          <label class="field">Value each ($) *
+            <input id="value" type="number" step="0.01" min="0" required placeholder="0.00">
+          </label>
+          <label class="field field-wide">Notes
+            <input id="notes" placeholder="e.g. Binder 2, page 4" autocomplete="off">
+          </label>
+          <div class="field check-field">
+            <label class="check"><input type="checkbox" id="for-trade"> For trade</label>
+            <label class="check"><input type="checkbox" id="for-sale"> For sale</label>
+          </div>
+        </div>
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="save-btn">Add card</button>
+          <button type="button" class="btn btn-ghost" id="cancel-btn" hidden>Cancel edit</button>
+        </div>
+      </form>
+    </article>
+
+    <article class="panel">
+      <div class="filter-bar">
+        <label class="field search-field">
+          <span class="visually-hidden">Search collection</span>
+          <input id="search" type="search" placeholder="Search name, set, rarity, notes…  ( / )" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="visually-hidden">Filter by rarity</span>
+          <select id="rarity-filter"><option value="">All rarities</option></select>
+        </label>
+        <label class="field">
+          <span class="visually-hidden">Filter by flag</span>
+          <select id="flag-filter">
+            <option value="">All cards</option>
+            <option value="trade">For trade</option>
+            <option value="sale">For sale</option>
+            <option value="trade-sale">Trade or sale</option>
+            <option value="banlist">Banlist-flagged</option>
+            <option value="gainers">In profit</option>
+            <option value="losers">Under water</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="visually-hidden">Sort collection</span>
+          <select id="sort">
+            <option value="value-desc">Sort: Highest value</option>
+            <option value="value-asc">Sort: Lowest value</option>
+            <option value="name">Sort: Name A–Z</option>
+            <option value="gain-desc">Sort: Biggest gain ($)</option>
+            <option value="gain-pct-desc">Sort: Biggest gain (%)</option>
+            <option value="qty-desc">Sort: Most copies</option>
+            <option value="rarity">Sort: Rarity</option>
+          </select>
+        </label>
+        <div class="view-toggle" role="group" aria-label="Collection view">
+          <button type="button" id="view-table-btn" aria-pressed="true">Table</button>
+          <button type="button" id="view-gallery-btn" aria-pressed="false">Gallery</button>
+        </div>
+      </div>
+
+      <div class="table-wrap" id="table-wrap" tabindex="0" aria-label="Collection table, scrollable">
+        <table>
+          <caption class="visually-hidden">Cards in your collection with set, rarity, quantity, cost, value and gain or loss</caption>
+          <thead>
+            <tr>
+              <th scope="col">Card</th>
+              <th scope="col">Set</th>
+              <th scope="col">Rarity</th>
+              <th scope="col" class="num">Qty</th>
+              <th scope="col" class="num">Paid</th>
+              <th scope="col" class="num">Value</th>
+              <th scope="col" class="num">Gain / loss</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="cards-body"></tbody>
+        </table>
+      </div>
+
+      <div id="gallery" class="gallery-grid" hidden></div>
+
+      <div class="empty-state" id="empty" hidden>
+        <p class="empty-title" id="empty-title">No cards match</p>
+        <p class="muted" id="empty-text">Try a different search, or clear the filters.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-ghost" id="clear-filters-btn">Clear filters</button>
+          <button type="button" class="btn btn-primary" id="empty-add-btn">Add a card</button>
+        </div>
+      </div>
+
+      <p class="summary-line" id="summary" aria-live="polite"></p>
+    </article>
   </section>
 
-  <section class="card" id="advanced">
-    <h2>Deck Builder, Wishlist &amp; Sets</h2>
-    <div class="row">
-      <button type="button" id="gallery-btn" class="secondary">Toggle Gallery / Table View</button>
-      <label>Import collection CSV <input id="ygo-import" type="file" accept=".csv"></label>
+  <!-- ============ DECK & WISHLIST ============ -->
+  <section id="view-deck" class="view" role="tabpanel" aria-labelledby="tab-deck" hidden>
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Build &amp; hunt</p>
+        <h2 class="section-title">Deck &amp; Wishlist</h2>
+      </div>
     </div>
-    <h3>My Deck (<span id="deck-count">0</span>/40-60)</h3>
-    <p class="muted">Use “Deck” on a card below to add it. Banlist check flags known limited/forbidden cards.</p>
-    <div id="deck"></div>
-    <h3>Wishlist</h3>
-    <div class="row"><input id="wish-name" placeholder="Card you want"><input id="wish-price" type="number" step="0.01" placeholder="Target $"><button type="button" id="wish-add">Add to Wishlist</button></div>
-    <div id="wishlist"></div>
-    <h3>Set Completion</h3>
-    <div id="sets"></div>
+
+    <div class="grid-2 grid-2-wide">
+      <article class="panel">
+        <div class="panel-head">
+          <h3>My deck <span class="count-pill" id="deck-count">0</span></h3>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-ghost btn-small" id="deck-copy-btn">Copy list</button>
+            <button type="button" class="btn btn-ghost btn-small" id="deck-download-btn">Download .txt</button>
+            <button type="button" class="btn btn-ghost btn-small btn-danger-ghost" id="deck-clear-btn">Clear</button>
+          </div>
+        </div>
+        <p class="muted small">Add cards with the “Deck” button in your collection. Banlist flags cover a small known list (Forbidden / Limited) — always check the official list before an event.</p>
+        <div class="deck-meter" aria-hidden="true"><span id="deck-meter-fill"></span></div>
+        <p class="deck-status" id="deck-status" aria-live="polite"></p>
+        <div class="stat-grid stat-grid-small" id="deck-stats"></div>
+        <div id="deck" class="rank-list"></div>
+      </article>
+
+      <div class="stack">
+        <article class="panel">
+          <div class="panel-head">
+            <h3>Wishlist</h3>
+            <span class="panel-tag" id="wish-total"></span>
+          </div>
+          <form id="wish-form" class="wish-form">
+            <label class="field grow"><span class="visually-hidden">Card you want</span>
+              <input id="wish-name" placeholder="Card you want" autocomplete="off" required>
+            </label>
+            <label class="field wish-price"><span class="visually-hidden">Target price in dollars</span>
+              <input id="wish-price" type="number" step="0.01" min="0" placeholder="Target $">
+            </label>
+            <button type="submit" class="btn btn-primary">Add</button>
+          </form>
+          <div id="wishlist" class="rank-list"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><h3>Sets in collection</h3><span class="panel-tag">by set code prefix</span></div>
+          <p class="muted small">Unique cards, copies and value per set prefix. True set-completion % needs each set's full card list, which this app does not invent.</p>
+          <div id="sets"></div>
+        </article>
+      </div>
+    </div>
   </section>
+
+  <!-- Print-only summary, populated by JS -->
+  <section id="print-summary" aria-hidden="true"></section>
 </main>
 
-<footer><p>Built by Binyam Dirar — Yu-Gi-Oh! collector.</p></footer>
+<footer class="site-footer">
+  <p>Built by Binyam Dirar — Yu-Gi-Oh! collector. Data saves locally in your browser; nothing is uploaded.</p>
+  <p class="muted small">Shortcuts: <kbd>/</kbd> search · <kbd>N</kbd> new card · <kbd>1</kbd>–<kbd>3</kbd> sections · <kbd>G</kbd> gallery/table · <kbd>?</kbd> all shortcuts</p>
+</footer>
+
+<dialog id="card-dialog" class="dialog card-dialog" aria-labelledby="dialog-title">
+  <div id="dialog-body"></div>
+</dialog>
+
+<dialog id="confirm-dialog" class="dialog confirm-dialog" aria-labelledby="confirm-title">
+  <h3 id="confirm-title">Are you sure?</h3>
+  <p id="confirm-text" class="muted"></p>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" id="confirm-yes">Confirm</button>
+    <button type="button" class="btn btn-ghost" id="confirm-no">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="shortcuts-dialog" class="dialog" aria-labelledby="shortcuts-title">
+  <h3 id="shortcuts-title">Keyboard shortcuts</h3>
+  <dl class="shortcut-list">
+    <div><dt><kbd>/</kbd></dt><dd>Search the collection</dd></div>
+    <div><dt><kbd>N</kbd></dt><dd>Add a new card</dd></div>
+    <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Dashboard / Collection / Deck &amp; Wishlist</dd></div>
+    <div><dt><kbd>G</kbd></dt><dd>Toggle gallery / table</dd></div>
+    <div><dt><kbd>?</kbd></dt><dd>This shortcuts panel</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Close dialog</dd></div>
+  </dl>
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary" id="shortcuts-close">Done</button>
+  </div>
+</dialog>
+
+<div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="false"></div>
+
 <script src="app.js"></script>
 </body>
 </html>

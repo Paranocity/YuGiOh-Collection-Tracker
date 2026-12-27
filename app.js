@@ -1,3 +1,18 @@
+"use strict";
+/* ============================================================
+   Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker
+   Vanilla JS, no build step. Architecture:
+     1. Seed data & constants   4. Derived values / insights
+     2. Utilities (pure)        5. Rendering (dashboard/collection/deck)
+     3. Store (localStorage)    6. Actions, dialogs, CSV, events, init
+   Existing localStorage keys/shapes are preserved; new card
+   fields (condition, edition, forTrade, forSale, notes) are
+   optional and default safely for older saved data.
+   ============================================================ */
+
+/* ---------- 1. Seed data & constants ---------- */
+// The first four cards are the owner's real cards. Everything after
+// them is a clearly-labeled sample placeholder for the demo.
 const SAMPLE = [
   { id: 1, name: "Blue-Eyes White Dragon [Ghost]", setCode: "20AP-JP000", rarity: "Ghost Rare", quantity: 1, paid: 0, value: 717.00 },
   { id: 2, name: "Injection Fairy Lily", setCode: "RP02-EN065", rarity: "Ultra Rare", quantity: 1, paid: 0, value: 399.80 },
@@ -115,273 +130,1105 @@ const SAMPLE = [
   { id: 112, name: "Amazoness Swords Woman", setCode: "SHVI-EN027", rarity: "Common", quantity: 1, paid: 0.44, value: 0.70 },
 ];
 
-function cleanName(n){ return n.replace(/\s*\[.*?\]\s*/g,"").trim(); }
-
+// Card art: local copies live in images/<id>.jpg; the YGOPRODeck URL
+// is kept as a fallback if a local file is ever missing.
 const IMG_MAP = {"Blue-Eyes White Dragon": "https://images.ygoprodeck.com/images/cards_small/89631139.jpg", "Injection Fairy Lily": "https://images.ygoprodeck.com/images/cards_small/79575620.jpg", "Helpoemer": "https://images.ygoprodeck.com/images/cards_small/76052811.jpg", "Tyrant Dragon": "https://images.ygoprodeck.com/images/cards_small/94568601.jpg", "Dark Magician": "https://images.ygoprodeck.com/images/cards_small/46986414.jpg", "Dark Magician Girl": "https://images.ygoprodeck.com/images/cards_small/38033121.jpg", "Red-Eyes Black Dragon": "https://images.ygoprodeck.com/images/cards_small/74677422.jpg", "Exodia the Forbidden One": "https://images.ygoprodeck.com/images/cards_small/33396948.jpg", "Ash Blossom & Joyous Spring": "https://images.ygoprodeck.com/images/cards_small/14558127.jpg", "Monster Reborn": "https://images.ygoprodeck.com/images/cards_small/83764719.jpg", "Pot of Greed": "https://images.ygoprodeck.com/images/cards_small/55144522.jpg", "Kuriboh": "https://images.ygoprodeck.com/images/cards_small/40640057.jpg", "Summoned Skull": "https://images.ygoprodeck.com/images/cards_small/70781052.jpg", "Celtic Guardian": "https://images.ygoprodeck.com/images/cards_small/91152256.jpg", "Gaia The Fierce Knight": "https://images.ygoprodeck.com/images/cards_small/6368038.jpg", "Curse of Dragon": "https://images.ygoprodeck.com/images/cards_small/28279543.jpg", "Mystical Elf": "https://images.ygoprodeck.com/images/cards_small/15025844.jpg", "Feral Imp": "https://images.ygoprodeck.com/images/cards_small/41392891.jpg", "Giant Soldier of Stone": "https://images.ygoprodeck.com/images/cards_small/13039848.jpg", "Beaver Warrior": "https://images.ygoprodeck.com/images/cards_small/32452818.jpg", "Silver Fang": "https://images.ygoprodeck.com/images/cards_small/90357090.jpg", "Mammoth Graveyard": "https://images.ygoprodeck.com/images/cards_small/40374923.jpg", "Great White": "https://images.ygoprodeck.com/images/cards_small/13429800.jpg", "Doma The Angel of Silence": "https://images.ygoprodeck.com/images/cards_small/16972957.jpg", "Ancient Elf": "https://images.ygoprodeck.com/images/cards_small/93221206.jpg", "Dragon Zombie": "https://images.ygoprodeck.com/images/cards_small/66672569.jpg", "Clown Zombie": "https://images.ygoprodeck.com/images/cards_small/92667214.jpg", "Armored Lizard": "https://images.ygoprodeck.com/images/cards_small/15480588.jpg", "Tiger Axe": "https://images.ygoprodeck.com/images/cards_small/49791927.jpg", "Griffore": "https://images.ygoprodeck.com/images/cards_small/53829412.jpg", "Torike": "https://images.ygoprodeck.com/images/cards_small/80813021.jpg", "Saggi the Dark Clown": "https://images.ygoprodeck.com/images/cards_small/66602787.jpg", "Dragon Piper": "https://images.ygoprodeck.com/images/cards_small/55763552.jpg", "Illusionist Faceless Mage": "https://images.ygoprodeck.com/images/cards_small/28546905.jpg", "Karbonala Warrior": "https://images.ygoprodeck.com/images/cards_small/54541900.jpg", "Rogue Doll": "https://images.ygoprodeck.com/images/cards_small/91939608.jpg", "Oscillo Hero": "https://images.ygoprodeck.com/images/cards_small/82065276.jpg", "Griggle": "https://images.ygoprodeck.com/images/cards_small/95744531.jpg", "Bone Mouse": "https://images.ygoprodeck.com/images/cards_small/21239280.jpg", "Dark Gray": "https://images.ygoprodeck.com/images/cards_small/9159938.jpg", "White Magical Hat": "https://images.ygoprodeck.com/images/cards_small/15150365.jpg", "Cannon Soldier": "https://images.ygoprodeck.com/images/cards_small/11384280.jpg", "Castle of Dark Illusions": "https://images.ygoprodeck.com/images/cards_small/62121.jpg", "Man-Eater Bug": "https://images.ygoprodeck.com/images/cards_small/54652250.jpg", "Trap Hole": "https://images.ygoprodeck.com/images/cards_small/4206964.jpg", "Two-Pronged Attack": "https://images.ygoprodeck.com/images/cards_small/83887306.jpg", "De-Spell": "https://images.ygoprodeck.com/images/cards_small/19159413.jpg", "Remove Trap": "https://images.ygoprodeck.com/images/cards_small/51482758.jpg", "Dark Hole": "https://images.ygoprodeck.com/images/cards_small/53129443.jpg", "Raigeki": "https://images.ygoprodeck.com/images/cards_small/12580477.jpg", "Change of Heart": "https://images.ygoprodeck.com/images/cards_small/4031928.jpg", "Swords of Revealing Light": "https://images.ygoprodeck.com/images/cards_small/72302403.jpg", "Mirror Force": "https://images.ygoprodeck.com/images/cards_small/44095762.jpg", "Magic Jammer": "https://images.ygoprodeck.com/images/cards_small/77414722.jpg", "Seven Tools of the Bandit": "https://images.ygoprodeck.com/images/cards_small/3819470.jpg", "Horn of Heaven": "https://images.ygoprodeck.com/images/cards_small/98069388.jpg", "Tribute to the Doomed": "https://images.ygoprodeck.com/images/cards_small/79759861.jpg", "Soul Exchange": "https://images.ygoprodeck.com/images/cards_small/68005187.jpg", "Card Destruction": "https://images.ygoprodeck.com/images/cards_small/72892473.jpg", "Last Will": "https://images.ygoprodeck.com/images/cards_small/85602018.jpg", "Waboku": "https://images.ygoprodeck.com/images/cards_small/12607053.jpg", "Reinforcements": "https://images.ygoprodeck.com/images/cards_small/17814387.jpg", "Stim-Pack": "https://images.ygoprodeck.com/images/cards_small/83225447.jpg", "Malevolent Nuzzler": "https://images.ygoprodeck.com/images/cards_small/99597615.jpg", "Violet Crystal": "https://images.ygoprodeck.com/images/cards_small/15052462.jpg", "Book of Secret Arts": "https://images.ygoprodeck.com/images/cards_small/91595718.jpg", "Dragon Treasure": "https://images.ygoprodeck.com/images/cards_small/1435851.jpg", "Laser Cannon Armor": "https://images.ygoprodeck.com/images/cards_small/77007920.jpg", "Insect Armor with Laser Cannon": "https://images.ygoprodeck.com/images/cards_small/3492538.jpg", "Elf's Light": "https://images.ygoprodeck.com/images/cards_small/39897277.jpg", "Beast Fangs": "https://images.ygoprodeck.com/images/cards_small/46009906.jpg", "Steel Shell": "https://images.ygoprodeck.com/images/cards_small/2370081.jpg", "Vile Germs": "https://images.ygoprodeck.com/images/cards_small/39774685.jpg", "Black Pendant": "https://images.ygoprodeck.com/images/cards_small/65169794.jpg", "Silver Bow and Arrow": "https://images.ygoprodeck.com/images/cards_small/1557499.jpg", "Horn of Light": "https://images.ygoprodeck.com/images/cards_small/38552107.jpg", "Horn of the Unicorn": "https://images.ygoprodeck.com/images/cards_small/64047146.jpg", "Jinzo": "https://images.ygoprodeck.com/images/cards_small/77585513.jpg", "Buster Blader": "https://images.ygoprodeck.com/images/cards_small/78193831.jpg", "Black Luster Soldier": "https://images.ygoprodeck.com/images/cards_small/5405694.jpg", "Magician of Black Chaos": "https://images.ygoprodeck.com/images/cards_small/30208479.jpg", "Relinquished": "https://images.ygoprodeck.com/images/cards_small/64631466.jpg", "Thousand-Eyes Restrict": "https://images.ygoprodeck.com/images/cards_small/63519819.jpg", "Dark Necrofear": "https://images.ygoprodeck.com/images/cards_small/31829185.jpg", "Dark Ruler Ha Des": "https://images.ygoprodeck.com/images/cards_small/53982768.jpg", "Guardian Sphinx": "https://images.ygoprodeck.com/images/cards_small/40659562.jpg", "Barrel Dragon": "https://images.ygoprodeck.com/images/cards_small/81480461.jpg", "Machine King": "https://images.ygoprodeck.com/images/cards_small/46700124.jpg", "Perfectly Ultimate Great Moth": "https://images.ygoprodeck.com/images/cards_small/48579379.jpg", "Gate Guardian": "https://images.ygoprodeck.com/images/cards_small/25833572.jpg", "Kazejin": "https://images.ygoprodeck.com/images/cards_small/62340868.jpg", "Suijin": "https://images.ygoprodeck.com/images/cards_small/98434877.jpg", "Sanga of the Thunder": "https://images.ygoprodeck.com/images/cards_small/25955164.jpg", "Blue-Eyes Ultimate Dragon": "https://images.ygoprodeck.com/images/cards_small/23995346.jpg", "Five-Headed Dragon": "https://images.ygoprodeck.com/images/cards_small/99267150.jpg", "Dragon Master Knight": "https://images.ygoprodeck.com/images/cards_small/62873545.jpg", "Black Skull Dragon": "https://images.ygoprodeck.com/images/cards_small/11901678.jpg", "Meteor Black Dragon": "https://images.ygoprodeck.com/images/cards_small/90660762.jpg", "Twin-Headed Thunder Dragon": "https://images.ygoprodeck.com/images/cards_small/54752875.jpg", "Rabid Horseman": "https://images.ygoprodeck.com/images/cards_small/94905343.jpg", "Punished Eagle": "https://images.ygoprodeck.com/images/cards_small/74703140.jpg", "Skull Knight": "https://images.ygoprodeck.com/images/cards_small/2504891.jpg", "Zoa": "https://images.ygoprodeck.com/images/cards_small/24311372.jpg", "Metalzoa": "https://images.ygoprodeck.com/images/cards_small/50705071.jpg", "Harpie Lady": "https://images.ygoprodeck.com/images/cards_small/76812113.jpg", "Harpie's Pet Dragon": "https://images.ygoprodeck.com/images/cards_small/52040216.jpg", "Cyber Harpie Lady": "https://images.ygoprodeck.com/images/cards_small/80316585.jpg", "Elegant Egotist": "https://images.ygoprodeck.com/images/cards_small/90219263.jpg", "Harpie's Feather Duster": "https://images.ygoprodeck.com/images/cards_small/18144507.jpg", "Amazoness Swords Woman": "https://images.ygoprodeck.com/images/cards_small/94004268.jpg"};
-function cleanName(n){ return n.replace(/\s*\[.*?\]\s*/g,"").trim(); }
 
-const KEY = "yugioh-collection-v3";
-let cards = load();
-const $ = (id) => document.getElementById(id);
-const form = $("card-form");
+const BANLIST = {
+  "Pot of Greed": "Forbidden",
+  "Graceful Charity": "Forbidden",
+  "Monster Reborn": "Limited",
+  "Change of Heart": "Limited",
+  "Raigeki": "Limited",
+  "Dark Hole": "Limited",
+  "Harpie's Feather Duster": "Limited",
+  "Card Destruction": "Limited",
+};
+const RARITIES = [
+  "Common", "Rare", "Super Rare", "Ultra Rare", "Secret Rare",
+  "Ultimate Rare", "Ghost Rare", "Starlight Rare",
+  "Quarter Century Secret Rare", "Collector's Rare", "Other",
+];
+const KEYS = {
+  cards: "yugioh-collection-v3",   // [{id,name,setCode,rarity,quantity,paid,value,...}]
+  deck: "ygo-deck",                // ["Card Name", ...] one entry per copy
+  wishlist: "ygo-wishlist",        // [{name, price}]
+  history: "ygo-value-history",    // [{date, value, sample?}]
+  imgCache: "ygo-img-cache",       // {cardName: imageUrl}
+  prefs: "ygo-ui-prefs",           // {view, sort, tab}
+};
 
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(saved) && saved.length ? saved : [...SAMPLE];
-  } catch {
-    return [...SAMPLE];
-  }
-}
-
-function save() { localStorage.setItem(KEY, JSON.stringify(cards)); }
-function money(n) { return `$${Number(n).toFixed(2)}`; }
-function totalValue(c) { return c.value * c.quantity; }
-function totalPaid(c) { return (c.paid || 0) * c.quantity; }
-function gain(c) { return totalValue(c) - totalPaid(c); }
+/* ---------- 2. Utilities (pure, unit-testable) ---------- */
+const cleanName = (n) => String(n || "").replace(/\s*\[.*?\]\s*/g, "").trim();
+const slug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const num = (v) => { const n = Number(String(v ?? "").replace(/[$,]/g, "")); return Number.isFinite(n) ? n : 0; };
+const moneyFmt = typeof Intl !== "undefined"
+  ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }) : null;
+const money = (n) => moneyFmt ? moneyFmt.format(Number(n) || 0) : `$${(Number(n) || 0).toFixed(2)}`;
+const signedMoney = (n) => `${n >= 0 ? "+" : "−"}${money(Math.abs(n))}`;
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 function escapeHtml(text) {
-  return String(text).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  return String(text ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
 }
 
-function render() {
-  const q = $("search").value.trim().toLowerCase();
-  const sort = $("sort").value;
-  let visible = cards.filter((c) =>
-    !q || [c.name, c.setCode, c.rarity].join(" ").toLowerCase().includes(q));
+const totalValue = (c) => num(c.value) * Math.max(0, num(c.quantity));
+const totalPaid = (c) => num(c.paid) * Math.max(0, num(c.quantity));
+const hasPaid = (c) => num(c.paid) > 0;
+const gain = (c) => totalValue(c) - totalPaid(c);
+const gainPct = (c) => (hasPaid(c) ? (gain(c) / totalPaid(c)) * 100 : null);
+const banStatus = (name) => BANLIST[cleanName(name)] || null;
 
+/** Collection totals. Gain/return only count cards with a known cost
+ *  basis (paid > 0), so cards with unknown cost don't fake a profit. */
+function collectionTotals(cards) {
+  const t = { value: 0, paidKnown: 0, valueKnown: 0, copies: 0, unique: cards.length,
+              tradeValue: 0, saleValue: 0, unknownCost: 0 };
+  for (const c of cards) {
+    t.value += totalValue(c);
+    t.copies += Math.max(0, num(c.quantity));
+    if (hasPaid(c)) { t.paidKnown += totalPaid(c); t.valueKnown += totalValue(c); }
+    else t.unknownCost += 1;
+    if (c.forTrade) t.tradeValue += totalValue(c);
+    if (c.forSale) t.saleValue += totalValue(c);
+  }
+  t.gainKnown = t.valueKnown - t.paidKnown;
+  t.returnPct = t.paidKnown ? (t.gainKnown / t.paidKnown) * 100 : null;
+  t.avgPerCopy = t.copies ? t.value / t.copies : 0;
+  return t;
+}
+
+/** Deck legality + banlist violations from a list of card names. */
+function deckReport(deck) {
+  const counts = {};
+  deck.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
+  const violations = [];
+  for (const [name, count] of Object.entries(counts)) {
+    const status = banStatus(name);
+    if (status === "Forbidden") violations.push(`${name} is Forbidden`);
+    else if (status === "Limited" && count > 1) violations.push(`${name} is Limited (max 1, deck has ${count})`);
+    else if (count > 3) violations.push(`${name} exceeds 3 copies (${count})`);
+  }
+  return {
+    counts, total: deck.length, unique: Object.keys(counts).length, violations,
+    legalSize: deck.length >= 40 && deck.length <= 60,
+  };
+}
+
+/** Minimal RFC-4180-style CSV parser: quoted cells, embedded commas,
+ *  doubled quotes and newlines inside quotes all survive. */
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", quoted = false;
+  const s = String(text || "").replace(/^\uFEFF/, "");
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && s[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((c) => c.trim() !== "")) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+const csvCell = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+const truthy = (v) => /^(yes|true|1|y)$/i.test(String(v || "").trim());
+
+/* ---------- 3. Store ---------- */
+const storage = (() => {
+  try { return typeof window !== "undefined" ? window.localStorage : null; }
+  catch { return null; }
+})();
+const store = {
+  get(key, fallback) {
+    try { const raw = storage?.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+    catch { return fallback; }
+  },
+  set(key, value) { try { storage?.setItem(key, JSON.stringify(value)); } catch { /* full/blocked: keep app usable */ } },
+};
+
+let idCounter = 0;
+function normalizeCard(raw, fallbackId) {
+  const c = raw && typeof raw === "object" ? raw : {};
+  return {
+    id: Number.isFinite(Number(c.id)) && Number(c.id) > 0 ? Number(c.id) : fallbackId,
+    name: String(c.name || "Unnamed card").trim() || "Unnamed card",
+    setCode: String(c.setCode || "").trim().toUpperCase(),
+    rarity: String(c.rarity || "Common").trim() || "Common",
+    quantity: Math.max(1, Math.round(num(c.quantity)) || 1),
+    paid: Math.max(0, num(c.paid)),
+    value: Math.max(0, num(c.value)),
+    condition: String(c.condition || ""),
+    edition: String(c.edition || ""),
+    forTrade: Boolean(c.forTrade),
+    forSale: Boolean(c.forSale),
+    notes: String(c.notes || ""),
+  };
+}
+function normalizeCards(list) {
+  const seen = new Set();
+  return list.map((raw, i) => {
+    const c = normalizeCard(raw, i + 1);
+    while (seen.has(c.id)) c.id += 1;   // repair duplicate ids from old imports
+    seen.add(c.id);
+    return c;
+  });
+}
+
+const state = {
+  cards: (() => {
+    const saved = store.get(KEYS.cards, null);
+    // Respect a saved empty collection — deleting every card must not
+    // resurrect the sample data on next load.
+    return normalizeCards(Array.isArray(saved) ? saved : SAMPLE);
+  })(),
+  deck: (() => { const d = store.get(KEYS.deck, []); return Array.isArray(d) ? d.filter((n) => typeof n === "string" && n) : []; })(),
+  wishlist: (() => {
+    const w = store.get(KEYS.wishlist, []);
+    return Array.isArray(w) ? w.filter((x) => x && x.name).map((x) => ({ name: String(x.name), price: Math.max(0, num(x.price)) })) : [];
+  })(),
+  imgCache: (() => { const c = store.get(KEYS.imgCache, {}); return c && typeof c === "object" ? c : {}; })(),
+  prefs: Object.assign({ view: "table", sort: "value-desc", tab: "dashboard" }, store.get(KEYS.prefs, {})),
+  tab: "dashboard",
+  chartPoints: [],
+};
+idCounter = state.cards.reduce((m, c) => Math.max(m, c.id), 0);
+const nextId = () => ++idCounter;
+
+const saveCards = () => store.set(KEYS.cards, state.cards);
+const saveDeck = () => store.set(KEYS.deck, state.deck);
+const saveWishlist = () => store.set(KEYS.wishlist, state.wishlist);
+const savePrefs = () => store.set(KEYS.prefs, state.prefs);
+const cardById = (id) => state.cards.find((c) => c.id === Number(id));
+
+/** How many seeded sample placeholders are still present (honesty banner). */
+function samplePlaceholderCount() {
+  const sampleNames = new Map(SAMPLE.slice(4).map((c) => [c.id, c.name]));
+  return state.cards.filter((c) => sampleNames.get(c.id) === c.name).length;
+}
+
+/* ---------- Card art ---------- */
+function remoteImage(name) { return IMG_MAP[cleanName(name)] || state.imgCache[cleanName(name)] || ""; }
+function localImage(name) {
+  const remote = IMG_MAP[cleanName(name)];
+  return remote ? `images/${remote.split("/").pop()}` : "";
+}
+function thumbHTML(card, { button = true, cls = "thumb" } = {}) {
+  const local = localImage(card.name), remote = remoteImage(card.name);
+  const src = local || remote;
+  const inner = src
+    ? `<img class="${cls}" src="${escapeHtml(src)}" ${local && remote ? `data-fallback="${escapeHtml(remote)}"` : ""}
+         data-img-name="${escapeHtml(cleanName(card.name))}" alt="${escapeHtml(cleanName(card.name))} card art" loading="lazy" decoding="async">`
+    : `<span class="thumb-placeholder" data-img-name="${escapeHtml(cleanName(card.name))}" aria-hidden="true">${escapeHtml(cleanName(card.name).charAt(0) || "?")}</span>`;
+  return button
+    ? `<button type="button" class="thumb-btn" data-action="details" data-id="${card.id}" aria-label="View ${escapeHtml(card.name)} details">${inner}</button>`
+    : inner;
+}
+const imgLookupQueue = [], imgLookupActive = new Set(), imgLookupFailed = new Set();
+function queueUnknownImages() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll(".thumb-placeholder[data-img-name]").forEach((el) => {
+    const name = el.dataset.imgName;
+    if (name && !imgLookupFailed.has(name) && !imgLookupActive.has(name) && !imgLookupQueue.includes(name)) {
+      imgLookupQueue.push(name);
+    }
+  });
+  pumpImageQueue();
+}
+function pumpImageQueue() {
+  while (imgLookupActive.size < 3 && imgLookupQueue.length) {
+    const name = imgLookupQueue.shift();
+    imgLookupActive.add(name);
+    fetch(`https://db.ygoprodeck.com/api/v7/cardinfo.php?name=${encodeURIComponent(name)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        const url = data?.data?.[0]?.card_images?.[0]?.image_url_small;
+        if (!url) throw new Error("no image");
+        state.imgCache[name] = url;
+        store.set(KEYS.imgCache, state.imgCache);
+        document.querySelectorAll(`.thumb-placeholder[data-img-name="${CSS.escape(name)}"]`).forEach((el) => {
+          const img = document.createElement("img");
+          img.className = "thumb"; img.src = url; img.alt = `${name} card art`;
+          img.loading = "lazy"; img.dataset.imgName = name;
+          el.replaceWith(img);
+        });
+      })
+      .catch(() => imgLookupFailed.add(name))
+      .finally(() => { imgLookupActive.delete(name); pumpImageQueue(); });
+  }
+}
+
+/* ---------- 4/5. Rendering ---------- */
+const $ = (id) => document.getElementById(id);
+const rarityBadge = (r) => `<span class="badge badge-${slug(r)}">${escapeHtml(r)}</span>`;
+function flagBadges(c) {
+  const flags = [];
+  const ban = banStatus(c.name);
+  if (ban) flags.push(`<span class="badge badge-ban">${ban}</span>`);
+  if (c.forTrade) flags.push(`<span class="badge badge-flag">For trade</span>`);
+  if (c.forSale) flags.push(`<span class="badge badge-flag-sale">For sale</span>`);
+  return flags.length ? `<span class="flag-row">${flags.join("")}</span>` : "";
+}
+const gainHTML = (c) => hasPaid(c)
+  ? `<span class="${gain(c) >= 0 ? "gain" : "loss"}">${signedMoney(gain(c))}</span>`
+  : `<span class="muted" title="No cost recorded">—</span>`;
+
+function renderDashboard() {
+  const cards = state.cards, t = collectionTotals(cards);
+  const top = [...cards].sort((a, b) => totalValue(b) - totalValue(a))[0];
+
+  $("hero-total").textContent = money(t.value);
+  $("hero-meta").textContent = cards.length
+    ? `${t.copies} copies · ${t.unique} unique` +
+      (t.paidKnown ? ` · ${signedMoney(t.gainKnown)} (${t.returnPct >= 0 ? "+" : ""}${t.returnPct.toFixed(1)}%) on known cost` : "")
+    : "Your vault is empty — add your first card.";
+  $("hero-spotlight").innerHTML = top
+    ? `<button type="button" data-action="details" data-id="${top.id}" aria-label="View top card ${escapeHtml(top.name)}">
+         ${thumbHTML(top, { button: false, cls: "" }).replace('class=""', 'class="hero-img"')}
+       </button>
+       <figcaption>Top card<strong>${escapeHtml(top.name)}</strong>${money(totalValue(top))}${top.quantity > 1 ? ` · ×${top.quantity}` : ""}</figcaption>`
+    : `<figcaption>No cards yet.<strong>Red-Eyes awaits.</strong></figcaption>`;
+
+  const placeholders = samplePlaceholderCount();
+  const notice = $("sample-notice");
+  notice.hidden = placeholders === 0;
+  if (placeholders) {
+    notice.innerHTML = `<strong>Demo data:</strong> the top 4 cards are the owner's real cards. ` +
+      `${placeholders} seeded card${placeholders === 1 ? " is a" : "s are"} sample placeholder${placeholders === 1 ? "" : "s"} ` +
+      `with invented prices — edit or delete them and add your own.`;
+  }
+
+  const stats = [
+    ["Total value", money(t.value), ""],
+    ["Cost basis (known)", t.paidKnown ? money(t.paidKnown) : "—", ""],
+    ["Gain / loss (known cost)", t.paidKnown ? signedMoney(t.gainKnown) : "—", t.gainKnown >= 0 ? "gain" : "loss"],
+    ["Return", t.returnPct == null ? "—" : `${t.returnPct >= 0 ? "+" : ""}${t.returnPct.toFixed(1)}%`, (t.returnPct ?? 0) >= 0 ? "gain" : "loss"],
+    ["Cards owned", String(t.copies), ""],
+    ["Unique cards", String(t.unique), ""],
+    ["Avg value / copy", money(t.avgPerCopy), ""],
+    ["For trade / sale", money(t.tradeValue + t.saleValue), ""],
+  ];
+  $("stats").innerHTML = stats.map(([label, value, cls]) =>
+    `<div class="stat"><div class="stat-value ${cls}">${escapeHtml(value)}</div><div class="stat-label">${label}</div></div>`).join("");
+
+  $("top5").innerHTML = cards.length
+    ? [...cards].sort((a, b) => totalValue(b) - totalValue(a)).slice(0, 5).map((c, i) => `
+      <button type="button" class="rank-row" data-action="details" data-id="${c.id}">
+        <span class="rank-num">${i + 1}</span>${thumbHTML(c, { button: false, cls: "rank-thumb" })}
+        <span class="rank-main"><span class="rank-name">${escapeHtml(c.name)}</span>
+        <span class="rank-sub">${escapeHtml(c.setCode || "No set")} · ${escapeHtml(c.rarity)}${c.quantity > 1 ? ` · ×${c.quantity}` : ""}</span></span>
+        <span class="rank-value">${money(totalValue(c))}<span class="sub muted">${t.value ? (totalValue(c) / t.value * 100).toFixed(1) : "0.0"}% of vault</span></span>
+      </button>`).join("")
+    : `<p class="empty-note">No cards yet.</p>`;
+
+  const withPaid = cards.filter(hasPaid);
+  const rankByGain = (list, emptyText) => list.length ? list.map((c) => `
+      <button type="button" class="rank-row" data-action="details" data-id="${c.id}">
+        ${thumbHTML(c, { button: false, cls: "rank-thumb" })}
+        <span class="rank-main"><span class="rank-name">${escapeHtml(c.name)}</span>
+        <span class="rank-sub">Paid ${money(totalPaid(c))} → ${money(totalValue(c))}</span></span>
+        <span class="rank-value ${gain(c) >= 0 ? "gain" : "loss"}">${signedMoney(gain(c))}
+        <span class="sub">${gainPct(c) >= 0 ? "+" : ""}${gainPct(c).toFixed(0)}%</span></span>
+      </button>`).join("") : `<p class="empty-note">${emptyText}</p>`;
+  $("gainers").innerHTML = rankByGain(
+    [...withPaid].filter((c) => gain(c) > 0).sort((a, b) => gain(b) - gain(a)).slice(0, 5),
+    "No cards in profit yet — add a “paid” price to track gains.");
+  $("losers").innerHTML = rankByGain(
+    [...withPaid].filter((c) => gain(c) < 0).sort((a, b) => gain(a) - gain(b)).slice(0, 5),
+    "Nothing under water. The dragon approves.");
+
+  const byRarity = {};
+  cards.forEach((c) => {
+    byRarity[c.rarity] ??= { copies: 0, value: 0 };
+    byRarity[c.rarity].copies += c.quantity;
+    byRarity[c.rarity].value += totalValue(c);
+  });
+  const rarityRows = Object.entries(byRarity).sort((a, b) => b[1].value - a[1].value);
+  $("rarity-value").innerHTML = rarityRows.length ? rarityRows.map(([r, d]) => `
+    <div class="bar-row"><span class="bar-label">${escapeHtml(r)}</span>
+      <span class="bar-track"><span class="bar" style="width:${t.value ? Math.max(2, d.value / t.value * 100) : 0}%"></span></span>
+      <span class="bar-count">${money(d.value)}</span></div>`).join("")
+    : `<p class="empty-note">No cards yet.</p>`;
+  const maxCopies = Math.max(1, ...Object.values(byRarity).map((d) => d.copies));
+  $("rarity-chart").innerHTML = rarityRows.length
+    ? [...rarityRows].sort((a, b) => b[1].copies - a[1].copies).map(([r, d]) => `
+      <div class="bar-row"><span class="bar-label">${escapeHtml(r)}</span>
+        <span class="bar-track"><span class="bar" style="width:${Math.round(d.copies / maxCopies * 100)}%"></span></span>
+        <span class="bar-count">${d.copies}</span></div>`).join("")
+    : `<p class="empty-note">No cards yet.</p>`;
+
+  drawChart(t.value);
+}
+
+/* Value-history chart: daily snapshots, seeded sample history is
+   labeled as such; real snapshots replace it going forward. */
+function valueHistory(currentValue) {
+  let hist = store.get(KEYS.history, null);
+  if (!Array.isArray(hist)) {
+    hist = [];
+    if (currentValue > 0) {
+      let v = currentValue * 0.88;
+      for (let d = 30; d >= 1; d--) {
+        v *= 1 + (Math.sin(d) * 0.006 + 0.004);
+        hist.push({ date: new Date(Date.now() - d * 864e5).toISOString().slice(0, 10),
+                    value: Math.round(v * 100) / 100, sample: true });
+      }
+    }
+  }
+  hist = hist.filter((h) => h && h.date && Number.isFinite(Number(h.value)));
+  const today = new Date().toISOString().slice(0, 10);
+  const last = hist[hist.length - 1];
+  if (!last || last.date !== today) hist.push({ date: today, value: currentValue });
+  else last.value = currentValue;
+  hist = hist.slice(-90);
+  store.set(KEYS.history, hist);
+  return hist;
+}
+
+function drawChart(currentValue) {
+  const cv = $("price-chart");
+  if (!cv || !cv.clientWidth) return;   // hidden tab: redrawn when shown
+  const hist = valueHistory(currentValue);
+  const samplePoints = hist.filter((h) => h.sample).length;
+  $("chart-note").textContent = hist.length < 2
+    ? "Daily snapshots save automatically — check back tomorrow to see the line grow."
+    : `Daily snapshots save automatically.${samplePoints ? ` The first ${samplePoints} points are sample history for the demo; real snapshots replace them.` : ""} Hover the chart for values.`;
+  $("chart-range").textContent = hist.length ? `${hist[0].date} → ${hist[hist.length - 1].date}` : "";
+
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  state.chartPoints = [];
+  if (!hist.length) return;
+
+  const padL = 58, padR = 16, padT = 16, padB = 30;
+  const vals = hist.map((h) => Number(h.value));
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (min === max) { min *= 0.95; max = max * 1.05 + 1; }
+  const span = max - min; min -= span * 0.06; max += span * 0.06;
+  const x = (i) => padL + (W - padL - padR) * (hist.length === 1 ? 0.5 : i / (hist.length - 1));
+  const y = (v) => padT + (H - padT - padB) * (1 - (v - min) / (max - min));
+
+  ctx.font = "12px system-ui"; ctx.fillStyle = "#f0a8a8"; ctx.strokeStyle = "rgba(153,27,27,.55)"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const val = max - (max - min) * i / 4, yy = y(val);
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+    ctx.fillText(`$${Math.round(val).toLocaleString()}`, 6, yy + 4);
+  }
+  const grad = ctx.createLinearGradient(0, padT, 0, H - padB);
+  grad.addColorStop(0, "rgba(249,115,22,.45)"); grad.addColorStop(1, "rgba(220,38,38,.04)");
+  ctx.beginPath();
+  hist.forEach((h, i) => { const px = x(i), py = y(Number(h.value)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    state.chartPoints.push({ x: px, y: py, date: h.date, value: Number(h.value), sample: Boolean(h.sample) }); });
+  ctx.strokeStyle = "#f97316"; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.stroke();
+  ctx.lineTo(x(hist.length - 1), H - padB); ctx.lineTo(x(0), H - padB); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+  const lastPt = state.chartPoints[state.chartPoints.length - 1];
+  ctx.beginPath(); ctx.arc(lastPt.x, lastPt.y, 5, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff"; ctx.fill(); ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#f0a8a8";
+  ctx.fillText(hist[0].date, padL, H - 10);
+  const endLabel = hist[hist.length - 1].date;
+  ctx.fillText(endLabel, W - padR - ctx.measureText(endLabel).width, H - 10);
+}
+
+/* ---------- Collection ---------- */
+function visibleCards() {
+  const q = $("search").value.trim().toLowerCase();
+  const rarity = $("rarity-filter").value;
+  const flag = $("flag-filter").value;
+  const sort = $("sort").value;
   const sorters = {
     "value-desc": (a, b) => totalValue(b) - totalValue(a),
     "value-asc": (a, b) => totalValue(a) - totalValue(b),
     "name": (a, b) => a.name.localeCompare(b.name),
-    "gain-desc": (a, b) => gain(b) - gain(a),
+    "gain-desc": (a, b) => (hasPaid(b) ? gain(b) : -Infinity) - (hasPaid(a) ? gain(a) : -Infinity),
+    "gain-pct-desc": (a, b) => (gainPct(b) ?? -Infinity) - (gainPct(a) ?? -Infinity),
+    "qty-desc": (a, b) => b.quantity - a.quantity || totalValue(b) - totalValue(a),
+    "rarity": (a, b) => a.rarity.localeCompare(b.rarity) || totalValue(b) - totalValue(a),
   };
-  visible = [...visible].sort(sorters[sort]);
+  return state.cards.filter((c) => {
+    if (rarity && c.rarity !== rarity) return false;
+    if (flag === "trade" && !c.forTrade) return false;
+    if (flag === "sale" && !c.forSale) return false;
+    if (flag === "trade-sale" && !c.forTrade && !c.forSale) return false;
+    if (flag === "banlist" && !banStatus(c.name)) return false;
+    if (flag === "gainers" && !(hasPaid(c) && gain(c) > 0)) return false;
+    if (flag === "losers" && !(hasPaid(c) && gain(c) < 0)) return false;
+    if (q && ![c.name, c.setCode, c.rarity, c.condition, c.edition, c.notes]
+      .join(" ").toLowerCase().includes(q)) return false;
+    return true;
+  }).sort(sorters[sort] || sorters["value-desc"]);
+}
+
+function rowActions(c) {
+  return `<div class="row-actions">
+    <button type="button" class="btn-mini primary" data-action="deck-add" data-id="${c.id}" aria-label="Add ${escapeHtml(c.name)} to deck">+ Deck</button>
+    <button type="button" class="btn-mini" data-action="edit" data-id="${c.id}">Edit</button>
+    <button type="button" class="btn-mini danger" data-action="delete" data-id="${c.id}" aria-label="Delete ${escapeHtml(c.name)}">Delete</button>
+  </div>`;
+}
+
+function renderCollection() {
+  const visible = visibleCards();
+  const t = collectionTotals(state.cards);
+  const view = state.prefs.view === "gallery" ? "gallery" : "table";
+  $("view-table-btn").setAttribute("aria-pressed", String(view === "table"));
+  $("view-gallery-btn").setAttribute("aria-pressed", String(view === "gallery"));
+  $("table-wrap").hidden = view !== "table" || visible.length === 0;
+  $("gallery").hidden = view !== "gallery" || visible.length === 0;
 
   $("cards-body").innerHTML = visible.map((c) => `
     <tr>
-      <td><div class="card-cell"><img class="thumb" alt="" loading="lazy" src="${IMG_MAP[cleanName(c.name)]||""}" data-card="${escapeHtml(c.name)}" onclick="showCard(this)" onerror="this.style.visibility='hidden'"><span>${escapeHtml(c.name)}</span></div></td>
-      <td>${escapeHtml(c.setCode || "-")}</td>
-      <td>${escapeHtml(c.rarity)}</td>
-      <td>${c.quantity}</td>
-      <td>${c.paid ? money(totalPaid(c)) : "-"}</td>
-      <td>${money(totalValue(c))}</td>
-      <td>${c.paid ? (gain(c) >= 0 ? "+" : "-") + money(Math.abs(gain(c))) : "-"}</td>
-      <td>
-        <button class="small" onclick="addDeck(${c.id})">Deck</button><button class="small secondary" onclick="editCard(${c.id})">Edit</button>
-        <button class="small secondary" onclick="deleteCard(${c.id})">Delete</button>
-      </td>
+      <td><div class="card-cell">${thumbHTML(c)}
+        <div><button type="button" class="card-name-btn" data-action="details" data-id="${c.id}">${escapeHtml(c.name)}</button>
+        ${c.condition || c.edition ? `<div class="card-sub">${escapeHtml([c.edition, c.condition].filter(Boolean).join(" · "))}</div>` : ""}
+        ${flagBadges(c)}</div></div></td>
+      <td>${escapeHtml(c.setCode || "—")}</td>
+      <td>${rarityBadge(c.rarity)}</td>
+      <td class="num"><span class="qty-stepper">
+        <button type="button" data-action="qty-dec" data-id="${c.id}" aria-label="Decrease quantity of ${escapeHtml(c.name)}">−</button>
+        <span>${c.quantity}</span>
+        <button type="button" data-action="qty-inc" data-id="${c.id}" aria-label="Increase quantity of ${escapeHtml(c.name)}">+</button>
+      </span></td>
+      <td class="num">${hasPaid(c) ? money(totalPaid(c)) : "—"}</td>
+      <td class="num"><strong>${money(totalValue(c))}</strong>${c.quantity > 1 ? `<div class="card-sub">${money(c.value)} ea</div>` : ""}</td>
+      <td class="num">${gainHTML(c)}${gainPct(c) != null ? `<div class="card-sub">${gainPct(c) >= 0 ? "+" : ""}${gainPct(c).toFixed(0)}%</div>` : ""}</td>
+      <td>${rowActions(c)}</td>
     </tr>`).join("");
 
-  $("empty").hidden = visible.length > 0;
-  $("count").textContent = `(${visible.length} of ${cards.length})`;
-  const value = cards.reduce((s, c) => s + totalValue(c), 0);
-  const paid = cards.reduce((s, c) => s + totalPaid(c), 0);
-  const top = [...cards].sort((a, b) => totalValue(b) - totalValue(a))[0];
-  $("summary").textContent =
-    `Total value ${money(value)}` +
-    (paid ? ` • Paid ${money(paid)} • Gain/loss ${value - paid >= 0 ? "+" : "-"}${money(Math.abs(value - paid))}` : "") +
-    (top ? ` • Top card: ${top.name} (${money(totalValue(top))})` : "");
-}
+  $("gallery").innerHTML = visible.map((c) => `
+    <article class="gallery-card">
+      ${thumbHTML(c)}
+      <div><span class="gallery-name">${escapeHtml(c.name)}</span>
+      <div class="gallery-meta">${escapeHtml(c.setCode || "No set")} · ×${c.quantity}</div></div>
+      <div>${rarityBadge(c.rarity)} ${flagBadges(c)}</div>
+      <div class="gallery-value">${money(totalValue(c))} <span class="small">${gainHTML(c)}</span></div>
+      ${rowActions(c)}
+    </article>`).join("");
 
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const id = $("card-id").value;
-  const data = {
-    name: $("name").value.trim(),
-    setCode: $("set-code").value.trim().toUpperCase(),
-    rarity: $("rarity").value,
-    quantity: Math.max(1, Number($("quantity").value) || 1),
-    paid: Number($("paid").value) || 0,
-    value: Number($("value").value) || 0,
-  };
-  if (!data.name) return;
-  if (id) {
-    cards = cards.map((c) => c.id === Number(id) ? { ...c, ...data } : c);
-  } else {
-    cards.push({ id: Date.now(), ...data });
+  const empty = $("empty");
+  empty.hidden = visible.length > 0;
+  if (!visible.length) {
+    const noCards = state.cards.length === 0;
+    $("empty-title").textContent = noCards ? "Your vault is empty" : "No cards match";
+    $("empty-text").textContent = noCards
+      ? "Add your first card, import a CSV, or reset to the sample collection."
+      : "Try a different search, or clear the filters.";
+    $("clear-filters-btn").hidden = noCards;
   }
-  save();
-  resetForm();
-  render();
-});
 
-function resetForm() {
-  form.reset();
-  $("card-id").value = "";
-  $("quantity").value = 1;
-  $("form-title").textContent = "Add Card";
-  $("save-btn").textContent = "Add Card";
-  $("cancel-btn").hidden = true;
+  $("count").textContent = `${visible.length} of ${state.cards.length}`;
+  const visibleValue = visible.reduce((s, c) => s + totalValue(c), 0);
+  $("summary").textContent = state.cards.length
+    ? `Showing ${visible.length} card${visible.length === 1 ? "" : "s"} worth ${money(visibleValue)} · ` +
+      `Full collection ${money(t.value)}` +
+      (t.paidKnown ? ` · Cost basis (known) ${money(t.paidKnown)} · Gain/loss ${signedMoney(t.gainKnown)}` : "") +
+      (t.unknownCost ? ` · ${t.unknownCost} card${t.unknownCost === 1 ? "" : "s"} with no cost recorded` : "")
+    : "";
+  queueUnknownImages();
 }
 
-window.editCard = function (id) {
-  const c = cards.find((x) => x.id === id);
-  if (!c) return;
-  $("card-id").value = c.id;
-  $("name").value = c.name;
-  $("set-code").value = c.setCode || "";
-  $("rarity").value = c.rarity;
-  $("quantity").value = c.quantity;
-  $("paid").value = c.paid || "";
-  $("value").value = c.value;
-  $("form-title").textContent = `Edit: ${c.name}`;
-  $("save-btn").textContent = "Save Changes";
-  $("cancel-btn").hidden = false;
-  window.scrollTo({ top: 0, behavior: "smooth" });
-};
+/* ---------- Deck, wishlist, sets ---------- */
+function deckCardValue(name) {
+  const match = state.cards.find((c) => c.name === name)
+    || state.cards.find((c) => cleanName(c.name) === cleanName(name));
+  return match ? match.value : null;
+}
 
-window.deleteCard = function (id) {
-  const c = cards.find((x) => x.id === id);
-  if (!confirm(`Delete ${c?.name || "this card"}?`)) return;
-  cards = cards.filter((x) => x.id !== id);
-  save();
-  render();
-};
+function renderDeckView() {
+  const report = deckReport(state.deck);
+  $("deck-count").textContent = `${report.total} / 40–60`;
+  $("deck-meter-fill").style.width = `${Math.min(100, report.total / 60 * 100)}%`;
+  const status = $("deck-status");
+  if (!report.total) { status.textContent = "Deck is empty — add cards from your collection."; status.className = "deck-status warn"; }
+  else if (report.violations.length) { status.textContent = `⚠ ${report.violations.join("; ")}`; status.className = "deck-status bad"; }
+  else if (report.legalSize) { status.textContent = "✓ Legal deck size, no banlist flags."; status.className = "deck-status ok"; }
+  else { status.textContent = report.total < 40
+      ? `${40 - report.total} more card${40 - report.total === 1 ? "" : "s"} to reach the 40-card minimum.`
+      : `${report.total - 60} over the 60-card maximum.`; status.className = "deck-status warn"; }
 
-$("cancel-btn").addEventListener("click", resetForm);
-$("search").addEventListener("input", render);
-$("sort").addEventListener("change", render);
+  let estValue = 0, unmatched = 0;
+  const rarityMix = {};
+  for (const [name, count] of Object.entries(report.counts)) {
+    const v = deckCardValue(name);
+    if (v == null) unmatched += count; else estValue += v * count;
+    const match = state.cards.find((c) => cleanName(c.name) === cleanName(name));
+    if (match) rarityMix[match.rarity] = (rarityMix[match.rarity] || 0) + count;
+  }
+  const copiesHist = [1, 2, 3].map((n) => Object.values(report.counts).filter((c) => c === n).length);
+  const topRarity = Object.entries(rarityMix).sort((a, b) => b[1] - a[1])[0];
+  $("deck-stats").innerHTML = [
+    ["Deck cards", String(report.total)],
+    ["Unique", String(report.unique)],
+    ["Est. value", report.total ? money(estValue) : "—"],
+    ["Copies ×1/×2/×3", copiesHist.join(" / ")],
+    ["Top rarity", topRarity ? `${topRarity[0]} (${topRarity[1]})` : "—"],
+    ["Not in collection", String(unmatched)],
+  ].map(([l, v]) => `<div class="stat"><div class="stat-value" style="font-size:1.1rem">${escapeHtml(v)}</div><div class="stat-label">${l}</div></div>`).join("");
 
-$("reset-btn").addEventListener("click", () => {
-  if (!confirm("Reset to the sample collection?")) return;
-  cards = [...SAMPLE];
-  save();
-  resetForm();
-  render();
-});
+  $("deck").innerHTML = report.total
+    ? Object.entries(report.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => {
+        const ban = banStatus(name), v = deckCardValue(name);
+        const match = state.cards.find((c) => cleanName(c.name) === cleanName(name));
+        return `<div class="rank-row">
+          ${match ? thumbHTML(match, { button: false, cls: "rank-thumb" }) : `<span class="thumb-placeholder rank-thumb" aria-hidden="true">${escapeHtml(name.charAt(0))}</span>`}
+          <span class="rank-main"><span class="rank-name">${escapeHtml(name)}</span>
+          <span class="rank-sub">${v == null ? "Not in collection" : `${money(v)} each`}${ban ? ` · <span class="loss"><strong>${ban}</strong></span>` : ""}</span></span>
+          <span class="qty-stepper">
+            <button type="button" data-action="deck-dec" data-name="${escapeHtml(name)}" aria-label="Remove one ${escapeHtml(name)} from deck">−</button>
+            <span>×${count}</span>
+            <button type="button" data-action="deck-inc" data-name="${escapeHtml(name)}" aria-label="Add one ${escapeHtml(name)} to deck">+</button>
+          </span>
+        </div>`;
+      }).join("")
+    : `<p class="empty-note">No deck yet. Use “+ Deck” on any card in your collection.</p>`;
 
-$("export-btn").addEventListener("click", () => {
-  const rows = [["Card", "Set Code", "Rarity", "Quantity", "Paid Each", "Value Each", "Total Value"],
-    ...cards.map((c) => [c.name, c.setCode || "", c.rarity, c.quantity,
-      Number(c.paid || 0).toFixed(2), Number(c.value).toFixed(2), totalValue(c).toFixed(2)])];
-  const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  const wishTotal = state.wishlist.reduce((s, w) => s + w.price, 0);
+  $("wish-total").textContent = state.wishlist.length
+    ? `${state.wishlist.length} card${state.wishlist.length === 1 ? "" : "s"} · target total ${money(wishTotal)}` : "";
+  $("wishlist").innerHTML = state.wishlist.length
+    ? state.wishlist.map((w, i) => {
+        const owned = state.cards.some((c) => cleanName(c.name).toLowerCase() === cleanName(w.name).toLowerCase());
+        return `<div class="rank-row">
+          <span class="rank-main"><span class="rank-name">${escapeHtml(w.name)}</span>
+          <span class="rank-sub">${owned ? "Already in your collection" : "Not owned yet"}</span></span>
+          <span class="rank-value">${w.price ? money(w.price) : "—"}<span class="sub muted">target</span></span>
+          <button type="button" class="btn-mini primary" data-action="wish-acquired" data-index="${i}">Acquired</button>
+          <button type="button" class="btn-mini danger" data-action="wish-remove" data-index="${i}" aria-label="Remove ${escapeHtml(w.name)} from wishlist">Remove</button>
+        </div>`;
+      }).join("")
+    : `<p class="empty-note">No wishlist cards yet — add the next chase card above.</p>`;
+
+  const sets = {};
+  state.cards.forEach((c) => {
+    const prefix = (c.setCode || "").split("-")[0];
+    if (!prefix) return;
+    sets[prefix] ??= { unique: 0, copies: 0, value: 0 };
+    sets[prefix].unique += 1; sets[prefix].copies += c.quantity; sets[prefix].value += totalValue(c);
+  });
+  const setRows = Object.entries(sets).sort((a, b) => b[1].value - a[1].value).slice(0, 12);
+  const maxSetValue = Math.max(1, ...setRows.map(([, d]) => d.value));
+  $("sets").innerHTML = setRows.length ? setRows.map(([prefix, d]) => `
+    <div class="set-row">
+      <div class="set-row-head"><span class="set-code">${escapeHtml(prefix)}</span>
+      <span>${d.unique} unique · ${d.copies} copies · <strong>${money(d.value)}</strong></span></div>
+      <div class="bar-track" style="margin-top:6px"><span class="bar" style="width:${Math.max(2, d.value / maxSetValue * 100)}%"></span></div>
+    </div>`).join("")
+    : `<p class="empty-note">Add set codes to your cards to see set insights.</p>`;
+  queueUnknownImages();
+}
+
+function renderNavCounts() {
+  $("nav-collection-count").textContent = state.cards.length ? `(${state.cards.length})` : "";
+  $("nav-deck-count").textContent = state.deck.length ? `(${state.deck.length})` : "";
+}
+function renderAll() { renderDashboard(); renderCollection(); renderDeckView(); renderNavCounts(); }
+
+/* ---------- 6. Toasts, confirm, dialogs ---------- */
+function toast(message, action) {
+  const region = $("toast-region");
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+  let timer;
+  const dismiss = () => { clearTimeout(timer); el.classList.add("leaving"); setTimeout(() => el.remove(), 250); };
+  if (action) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = action.label;
+    btn.addEventListener("click", () => { action.fn(); dismiss(); });
+    el.appendChild(btn);
+  }
+  const close = document.createElement("button");
+  close.type = "button"; close.textContent = "✕"; close.setAttribute("aria-label", "Dismiss notification");
+  close.addEventListener("click", dismiss);
+  el.appendChild(close);
+  region.appendChild(el);
+  timer = setTimeout(dismiss, action ? 8000 : 4500);
+}
+
+let confirmResolve = null;
+function confirmDialog(title, text, yesLabel = "Confirm") {
+  const dlg = $("confirm-dialog");
+  if (!dlg.showModal) return Promise.resolve(window.confirm(`${title}\n${text}`));
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-yes").textContent = yesLabel;
+  return new Promise((resolve) => { confirmResolve = resolve; dlg.showModal(); $("confirm-no").focus(); });
+}
+
+function openCardDialog(card) {
+  const t = collectionTotals(state.cards);
+  const ban = banStatus(card.name);
+  const deckCopies = state.deck.filter((n) => n === card.name).length;
+  $("dialog-body").innerHTML = `
+    <button type="button" class="btn btn-ghost btn-icon dialog-close" data-action="dialog-close" aria-label="Close card details">✕</button>
+    <div class="card-dialog-layout">
+      <div>${thumbHTML(card, { button: false, cls: "" })}</div>
+      <div>
+        <p class="eyebrow">${escapeHtml(card.setCode || "No set code")}</p>
+        <h3 id="dialog-title">${escapeHtml(card.name)}</h3>
+        <div>${rarityBadge(card.rarity)} ${flagBadges(card)}</div>
+        <dl class="detail-list">
+          <dt>Quantity</dt><dd>${card.quantity}</dd>
+          <dt>Value each</dt><dd>${money(card.value)}</dd>
+          <dt>Total value</dt><dd><strong>${money(totalValue(card))}</strong>${t.value ? ` (${(totalValue(card) / t.value * 100).toFixed(1)}% of vault)` : ""}</dd>
+          <dt>Paid each</dt><dd>${hasPaid(card) ? money(card.paid) : "Not recorded"}</dd>
+          <dt>Gain / loss</dt><dd>${hasPaid(card) ? `${signedMoney(gain(card))} (${gainPct(card) >= 0 ? "+" : ""}${gainPct(card).toFixed(1)}%)` : "—"}</dd>
+          ${card.edition ? `<dt>Edition</dt><dd>${escapeHtml(card.edition)}</dd>` : ""}
+          ${card.condition ? `<dt>Condition</dt><dd>${escapeHtml(card.condition)}</dd>` : ""}
+          ${ban ? `<dt>Banlist</dt><dd><strong class="loss">${ban}</strong> (known list — check official)</dd>` : ""}
+          <dt>In deck</dt><dd>${deckCopies} cop${deckCopies === 1 ? "y" : "ies"}</dd>
+          ${card.notes ? `<dt>Notes</dt><dd>${escapeHtml(card.notes)}</dd>` : ""}
+        </dl>
+        <div class="form-actions" style="margin-top:0">
+          <button type="button" class="btn btn-primary btn-small" data-action="deck-add" data-id="${card.id}">+ Add to deck</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="toggle-trade" data-id="${card.id}">${card.forTrade ? "Unmark trade" : "Mark for trade"}</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="toggle-sale" data-id="${card.id}">${card.forSale ? "Unmark sale" : "Mark for sale"}</button>
+          <button type="button" class="btn btn-ghost btn-small" data-action="edit" data-id="${card.id}">Edit</button>
+          <button type="button" class="btn btn-ghost btn-small btn-danger-ghost" data-action="delete" data-id="${card.id}">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  const dlg = $("card-dialog");
+  if (!dlg.open) dlg.showModal();
+  queueUnknownImages();
+}
+
+/* ---------- Card form ---------- */
+function buildRarityOptions() {
+  const present = [...new Set([...RARITIES, ...state.cards.map((c) => c.rarity)])];
+  $("rarity").innerHTML = present.map((r) => `<option>${escapeHtml(r)}</option>`).join("");
+  const filter = $("rarity-filter"), current = filter.value;
+  const inCollection = [...new Set(state.cards.map((c) => c.rarity))].sort();
+  filter.innerHTML = `<option value="">All rarities</option>` +
+    inCollection.map((r) => `<option${r === current ? " selected" : ""}>${escapeHtml(r)}</option>`).join("");
+}
+function openForm(card = null, prefill = {}) {
+  showView("collection");
+  const form = $("card-form");
+  form.reset();
+  $("form-error").hidden = true;
+  $("card-id").value = card ? card.id : "";
+  $("name").value = card?.name ?? prefill.name ?? "";
+  $("set-code").value = card?.setCode ?? "";
+  buildRarityOptions();
+  $("rarity").value = card?.rarity ?? "Common";
+  $("condition").value = card?.condition ?? "";
+  $("edition").value = card?.edition ?? "";
+  $("quantity").value = card?.quantity ?? 1;
+  $("paid").value = card && hasPaid(card) ? card.paid : "";
+  $("value").value = card?.value ?? prefill.value ?? "";
+  $("notes").value = card?.notes ?? "";
+  $("for-trade").checked = Boolean(card?.forTrade);
+  $("for-sale").checked = Boolean(card?.forSale);
+  $("form-title").textContent = card ? `Edit: ${card.name}` : "Add card";
+  $("save-btn").textContent = card ? "Save changes" : "Add card";
+  $("cancel-btn").hidden = !card;
+  $("form-panel").hidden = false;
+  $("form-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("name").focus({ preventScroll: true });
+}
+function closeForm() { $("form-panel").hidden = true; $("card-form").reset(); $("card-id").value = ""; }
+
+function submitCardForm(event) {
+  event.preventDefault();
+  const name = $("name").value.trim();
+  const quantity = Math.round(num($("quantity").value));
+  const valueRaw = $("value").value.trim(), paidRaw = $("paid").value.trim();
+  const error = $("form-error");
+  const fail = (msg) => { error.textContent = msg; error.hidden = false; };
+  if (!name) return fail("Give the card a name.");
+  if (!quantity || quantity < 1) return fail("Quantity must be at least 1.");
+  if (valueRaw === "" || num(valueRaw) < 0) return fail("Enter the current value each (0 is allowed).");
+  if (paidRaw !== "" && num(paidRaw) < 0) return fail("Paid each can't be negative — leave it blank if unknown.");
+  error.hidden = true;
+
+  const data = normalizeCard({
+    id: $("card-id").value ? Number($("card-id").value) : nextId(),
+    name, setCode: $("set-code").value, rarity: $("rarity").value,
+    condition: $("condition").value, edition: $("edition").value,
+    quantity, paid: paidRaw === "" ? 0 : num(paidRaw), value: num(valueRaw),
+    notes: $("notes").value.trim(),
+    forTrade: $("for-trade").checked, forSale: $("for-sale").checked,
+  }, nextId());
+  const editing = Boolean($("card-id").value);
+  if (editing) state.cards = state.cards.map((c) => (c.id === data.id ? data : c));
+  else state.cards.push(data);
+  saveCards(); buildRarityOptions(); closeForm(); renderAll();
+  toast(editing ? `Saved ${data.name}.` : `Added ${data.name} to your vault.`);
+}
+
+/* ---------- Actions ---------- */
+async function addToDeck(name) {
+  const copies = state.deck.filter((n) => n === name).length;
+  const ban = banStatus(name);
+  if (copies >= 3) return toast(`Max 3 copies of ${name} in a deck.`);
+  if (ban === "Forbidden" || (ban === "Limited" && copies >= 1)) {
+    const ok = await confirmDialog("Banlist warning",
+      `${name} is ${ban} on the known banlist. Add it anyway (casual play)?`, "Add anyway");
+    if (!ok) return;
+  }
+  state.deck.push(name);
+  saveDeck(); renderDeckView(); renderNavCounts();
+  toast(`${name} added to deck (${state.deck.length} cards).`);
+}
+
+async function deleteCard(id) {
+  const index = state.cards.findIndex((c) => c.id === Number(id));
+  if (index < 0) return;
+  const card = state.cards[index];
+  const ok = await confirmDialog("Delete card?", `Remove ${card.name} from your collection?`, "Delete");
+  if (!ok) return;
+  state.cards.splice(index, 1);
+  saveCards(); buildRarityOptions(); renderAll();
+  if ($("card-dialog").open) $("card-dialog").close();
+  toast(`Deleted ${card.name}.`, { label: "Undo", fn: () => {
+    state.cards.splice(Math.min(index, state.cards.length), 0, card);
+    saveCards(); buildRarityOptions(); renderAll();
+  }});
+}
+
+function summaryText() {
+  const t = collectionTotals(state.cards);
+  const top = [...state.cards].sort((a, b) => totalValue(b) - totalValue(a))[0];
+  return [
+    "🔥 Red-Eyes Vault — Yu-Gi-Oh! Collection Summary",
+    `Total value: ${money(t.value)} (${t.copies} copies, ${t.unique} unique)`,
+    t.paidKnown ? `Cost basis (known): ${money(t.paidKnown)} · Gain/loss: ${signedMoney(t.gainKnown)} (${t.returnPct >= 0 ? "+" : ""}${t.returnPct.toFixed(1)}%)` : null,
+    top ? `Top card: ${top.name} — ${money(totalValue(top))}` : null,
+    state.deck.length ? `Deck: ${state.deck.length} cards` : null,
+    state.wishlist.length ? `Wishlist: ${state.wishlist.length} cards, target total ${money(state.wishlist.reduce((s, w) => s + w.price, 0))}` : null,
+  ].filter(Boolean).join("\n");
+}
+async function copyText(text, doneMsg) {
+  try { await navigator.clipboard.writeText(text); toast(doneMsg); }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove(); toast(doneMsg);
+  }
+}
+
+/* ---------- CSV import / export ---------- */
+function exportCSV() {
+  const rows = [["Card", "Set Code", "Rarity", "Quantity", "Paid Each", "Value Each", "Total Value",
+                 "Condition", "Edition", "For Trade", "For Sale", "Notes"],
+    ...state.cards.map((c) => [c.name, c.setCode, c.rarity, c.quantity,
+      c.paid.toFixed(2), c.value.toFixed(2), totalValue(c).toFixed(2),
+      c.condition, c.edition, c.forTrade ? "Yes" : "", c.forSale ? "Yes" : "", c.notes])];
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   link.download = "yugioh-collection.csv";
   link.click();
-  URL.revokeObjectURL(link.href);
-});
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  toast(`Exported ${state.cards.length} cards to CSV.`);
+}
 
-render();
+function importCSV(file) {
+  file.text().then((text) => {
+    const rows = parseCSV(text);
+    if (rows.length < 2) return toast("That CSV has no card rows to import.");
+    const header = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (...names) => header.findIndex((h) => names.includes(h));
+    const idx = {
+      name: col("card", "name", "card name"), setCode: col("set code", "set", "setcode"),
+      rarity: col("rarity"), quantity: col("quantity", "qty"),
+      paid: col("paid each", "paid", "cost"), value: col("value each", "value", "price"),
+      condition: col("condition"), edition: col("edition"),
+      forTrade: col("for trade"), forSale: col("for sale"), notes: col("notes"),
+    };
+    if (idx.name < 0) return toast("Couldn't find a Card/Name column in that CSV.");
+    const before = state.cards;
+    const imported = [];
+    let skipped = 0;
+    for (const row of rows.slice(1)) {
+      const name = (row[idx.name] || "").trim();
+      if (!name) { skipped++; continue; }
+      const get = (i) => (i >= 0 ? (row[i] || "").trim() : "");
+      imported.push(normalizeCard({
+        id: nextId(), name, setCode: get(idx.setCode), rarity: get(idx.rarity) || "Common",
+        quantity: num(get(idx.quantity)) || 1, paid: num(get(idx.paid)), value: num(get(idx.value)),
+        condition: get(idx.condition), edition: get(idx.edition),
+        forTrade: truthy(get(idx.forTrade)), forSale: truthy(get(idx.forSale)), notes: get(idx.notes),
+      }, nextId()));
+    }
+    if (!imported.length) return toast("No valid cards found in that CSV.");
+    state.cards = [...before, ...imported];
+    saveCards(); buildRarityOptions(); renderAll();
+    toast(`Imported ${imported.length} card${imported.length === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} blank row${skipped === 1 ? "" : "s"}` : ""}.`,
+      { label: "Undo", fn: () => { state.cards = before; saveCards(); buildRarityOptions(); renderAll(); } });
+  }).catch(() => toast("Couldn't read that file."));
+}
 
-// Card images from the free YGOPRODeck database, cached in the browser
-const imgCache = JSON.parse(localStorage.getItem("ygo-img-cache") || "{}");
-async function loadImages(){
-  for (const img of document.querySelectorAll("img.thumb[data-card]")) { if (img.getAttribute("src")) continue;
-    const name = cleanName(img.dataset.card);
-    if (imgCache[name]) { img.src = imgCache[name]; continue; }
-    try {
-      const res = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php?name=" + encodeURIComponent(name));
-      const data = await res.json();
-      const url = data.data?.[0]?.card_images?.[0]?.image_url_small;
-      if (url) { img.src = url; imgCache[name] = url; localStorage.setItem("ygo-img-cache", JSON.stringify(imgCache)); }
-      else img.style.display = "none";
-    } catch { img.style.display = "none"; }
+/* ---------- Navigation ---------- */
+const VIEWS = ["dashboard", "collection", "deck"];
+function showView(name, { focusTab = false } = {}) {
+  if (!VIEWS.includes(name)) name = "dashboard";
+  state.tab = name;
+  state.prefs.tab = name; savePrefs();
+  VIEWS.forEach((v) => {
+    $(`view-${v}`).hidden = v !== name;
+    const tab = $(`tab-${v}`);
+    tab.setAttribute("aria-selected", String(v === name));
+    tab.tabIndex = v === name ? 0 : -1;
+  });
+  if (location.hash !== `#${name}`) history.replaceState(null, "", `#${name}`);
+  if (focusTab) $(`tab-${name}`).focus();
+  if (name === "dashboard") requestAnimationFrame(() => drawChart(collectionTotals(state.cards).value));
+  queueUnknownImages();
+}
+
+/* ---------- Print ---------- */
+function printSummary() {
+  const t = collectionTotals(state.cards);
+  const rows = [...state.cards].sort((a, b) => totalValue(b) - totalValue(a)).map((c) => `
+    <tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.setCode || "—")}</td><td>${escapeHtml(c.rarity)}</td>
+    <td class="num">${c.quantity}</td><td class="num">${hasPaid(c) ? money(totalPaid(c)) : "—"}</td>
+    <td class="num">${money(totalValue(c))}</td><td class="num">${hasPaid(c) ? signedMoney(gain(c)) : "—"}</td></tr>`).join("");
+  $("print-summary").innerHTML = `
+    <h1>Red-Eyes Vault — Collection Summary</h1>
+    <p>${new Date().toLocaleDateString()} · ${t.copies} copies · ${t.unique} unique · Total value <strong>${money(t.value)}</strong>
+    ${t.paidKnown ? `· Cost basis (known) ${money(t.paidKnown)} · Gain/loss ${signedMoney(t.gainKnown)}` : ""}</p>
+    <table><thead><tr><th>Card</th><th>Set</th><th>Rarity</th><th class="num">Qty</th>
+    <th class="num">Paid</th><th class="num">Value</th><th class="num">Gain/loss</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+  window.print();
+}
+
+/* ---------- Events ---------- */
+function bindEvents() {
+  document.addEventListener("click", (event) => {
+    const nav = event.target.closest("[data-nav]");
+    if (nav) { event.preventDefault(); showView(nav.dataset.nav); return; }
+    const el = event.target.closest("[data-action]");
+    if (!el) return;
+    const { action, id, name, index } = el.dataset;
+    const card = id ? cardById(id) : null;
+    switch (action) {
+      case "details": if (card) openCardDialog(card); break;
+      case "dialog-close": $("card-dialog").close(); break;
+      case "edit": if (card) { if ($("card-dialog").open) $("card-dialog").close(); openForm(card); } break;
+      case "delete": deleteCard(id); break;
+      case "deck-add":
+        if (card) addToDeck(card.name).then(() => {
+          if ($("card-dialog").open) openCardDialog(card);  // refresh "in deck" count
+        });
+        break;
+      case "qty-inc": case "qty-dec":
+        if (card) {
+          card.quantity = Math.max(1, card.quantity + (action === "qty-inc" ? 1 : -1));
+          saveCards(); renderAll();
+        } break;
+      case "toggle-trade": case "toggle-sale":
+        if (card) {
+          if (action === "toggle-trade") card.forTrade = !card.forTrade; else card.forSale = !card.forSale;
+          saveCards(); renderAll(); openCardDialog(card);
+        } break;
+      case "deck-inc": addToDeck(name); break;
+      case "deck-dec": {
+        const i = state.deck.lastIndexOf(name);
+        if (i >= 0) { state.deck.splice(i, 1); saveDeck(); renderDeckView(); renderNavCounts(); }
+      } break;
+      case "wish-remove": {
+        const [removed] = state.wishlist.splice(Number(index), 1);
+        saveWishlist(); renderDeckView();
+        if (removed) toast(`Removed ${removed.name} from wishlist.`, { label: "Undo", fn: () => {
+          state.wishlist.splice(Math.min(Number(index), state.wishlist.length), 0, removed);
+          saveWishlist(); renderDeckView();
+        }});
+      } break;
+      case "wish-acquired": {
+        const wish = state.wishlist[Number(index)];
+        if (wish) {
+          state.wishlist.splice(Number(index), 1);
+          saveWishlist(); renderDeckView();
+          openForm(null, { name: wish.name, value: wish.price || "" });
+          toast(`Nice pull! Add ${wish.name} to your vault.`);
+        }
+      } break;
+    }
+  });
+
+  // Broken local art -> remote fallback -> placeholder (no inline onerror)
+  document.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    if (img.dataset.fallback && img.src !== img.dataset.fallback) { img.src = img.dataset.fallback; return; }
+    const ph = document.createElement("span");
+    ph.className = "thumb-placeholder";
+    ph.dataset.imgName = img.dataset.imgName || "";
+    ph.textContent = (img.dataset.imgName || "?").charAt(0);
+    ph.setAttribute("aria-hidden", "true");
+    img.replaceWith(ph);
+  }, true);
+
+  document.querySelector(".nav-tabs").addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const i = VIEWS.indexOf(state.tab);
+    const next = VIEWS[(i + (event.key === "ArrowRight" ? 1 : VIEWS.length - 1)) % VIEWS.length];
+    showView(next, { focusTab: true });
+  });
+  window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
+
+  $("header-add-btn").addEventListener("click", () => openForm());
+  $("empty-add-btn").addEventListener("click", () => openForm());
+  $("form-close-btn").addEventListener("click", closeForm);
+  $("cancel-btn").addEventListener("click", closeForm);
+  $("card-form").addEventListener("submit", submitCardForm);
+
+  $("search").addEventListener("input", debounce(renderCollection, 150));
+  $("rarity-filter").addEventListener("change", renderCollection);
+  $("flag-filter").addEventListener("change", renderCollection);
+  $("sort").addEventListener("change", (e) => { state.prefs.sort = e.target.value; savePrefs(); renderCollection(); });
+  $("clear-filters-btn").addEventListener("click", () => {
+    $("search").value = ""; $("rarity-filter").value = ""; $("flag-filter").value = "";
+    renderCollection(); $("search").focus();
+  });
+  const setViewMode = (mode) => { state.prefs.view = mode; savePrefs(); renderCollection(); };
+  $("view-table-btn").addEventListener("click", () => setViewMode("table"));
+  $("view-gallery-btn").addEventListener("click", () => setViewMode("gallery"));
+
+  $("export-btn").addEventListener("click", exportCSV);
+  $("ygo-import").addEventListener("change", (e) => {
+    if (e.target.files[0]) importCSV(e.target.files[0]);
+    e.target.value = "";
+  });
+  $("reset-btn").addEventListener("click", async () => {
+    const ok = await confirmDialog("Reset to sample data?",
+      "This replaces your current collection with the seeded sample (top 4 real cards + placeholders).", "Reset");
+    if (!ok) return;
+    const before = state.cards;
+    state.cards = normalizeCards(SAMPLE);
+    idCounter = Math.max(idCounter, state.cards.reduce((m, c) => Math.max(m, c.id), 0));
+    saveCards(); buildRarityOptions(); closeForm(); renderAll();
+    toast("Sample collection restored.", { label: "Undo", fn: () => {
+      state.cards = before; saveCards(); buildRarityOptions(); renderAll();
+    }});
+  });
+
+  $("share-btn").addEventListener("click", async () => {
+    const text = summaryText();
+    if (navigator.share) {
+      try { await navigator.share({ title: "Red-Eyes Vault summary", text }); return; }
+      catch (err) { if (err?.name === "AbortError") return; }
+    }
+    copyText(text, "Summary copied to clipboard.");
+  });
+  $("print-btn").addEventListener("click", printSummary);
+
+  $("wish-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = $("wish-name").value.trim();
+    if (!name) return;
+    if (state.wishlist.some((w) => w.name.toLowerCase() === name.toLowerCase())) {
+      return toast(`${name} is already on your wishlist.`);
+    }
+    state.wishlist.push({ name, price: Math.max(0, num($("wish-price").value)) });
+    saveWishlist(); renderDeckView();
+    $("wish-name").value = ""; $("wish-price").value = "";
+    toast(`${name} added to wishlist.`);
+  });
+
+  $("deck-clear-btn").addEventListener("click", async () => {
+    if (!state.deck.length) return toast("Deck is already empty.");
+    const ok = await confirmDialog("Clear deck?", `Remove all ${state.deck.length} cards from your deck?`, "Clear deck");
+    if (!ok) return;
+    const before = state.deck;
+    state.deck = []; saveDeck(); renderDeckView(); renderNavCounts();
+    toast("Deck cleared.", { label: "Undo", fn: () => { state.deck = before; saveDeck(); renderDeckView(); renderNavCounts(); } });
+  });
+  $("deck-copy-btn").addEventListener("click", () => {
+    if (!state.deck.length) return toast("Deck is empty — nothing to copy.");
+    const { counts } = deckReport(state.deck);
+    const text = Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([n, c]) => `${c} ${n}`).join("\n");
+    copyText(text, "Deck list copied.");
+  });
+  $("deck-download-btn").addEventListener("click", () => {
+    if (!state.deck.length) return toast("Deck is empty — nothing to download.");
+    const { counts } = deckReport(state.deck);
+    const text = Object.entries(counts).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([n, c]) => `${c} ${n}`).join("\n");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+    link.download = "yugioh-deck.txt"; link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+
+  $("confirm-yes").addEventListener("click", () => { $("confirm-dialog").close(); confirmResolve?.(true); confirmResolve = null; });
+  $("confirm-no").addEventListener("click", () => { $("confirm-dialog").close(); confirmResolve?.(false); confirmResolve = null; });
+  $("confirm-dialog").addEventListener("cancel", () => { confirmResolve?.(false); confirmResolve = null; });
+  $("shortcuts-btn").addEventListener("click", () => $("shortcuts-dialog").showModal());
+  $("shortcuts-close").addEventListener("click", () => $("shortcuts-dialog").close());
+
+  // Chart hover tooltip
+  const cv = $("price-chart"), tip = $("chart-tooltip");
+  cv.addEventListener("pointermove", (event) => {
+    if (!state.chartPoints.length) return;
+    const rect = cv.getBoundingClientRect();
+    const mx = event.clientX - rect.left;
+    const pt = state.chartPoints.reduce((best, p) =>
+      Math.abs(p.x - mx) < Math.abs(best.x - mx) ? p : best);
+    tip.hidden = false;
+    tip.style.left = `${pt.x}px`; tip.style.top = `${pt.y}px`;
+    tip.textContent = `${pt.date} · ${money(pt.value)}${pt.sample ? " (sample)" : ""}`;
+  });
+  cv.addEventListener("pointerleave", () => { tip.hidden = true; });
+  if (typeof ResizeObserver !== "undefined") {
+    let first = true;
+    new ResizeObserver(debounce(() => {
+      if (first) { first = false; return; }
+      if (state.tab === "dashboard") drawChart(collectionTotals(state.cards).value);
+    }, 150)).observe(cv);
   }
-}
-window.showCard = function(img){
-  if(!img.src) return;
-  const big = img.src.replace("_small","");
-  const overlay = document.createElement("div");
-  overlay.className = "overlay";
-  overlay.innerHTML = `<img src="${big}" alt="${escapeHtml(img.dataset.card)}"><p>${escapeHtml(img.dataset.card)} — tap to close</p>`;
-  overlay.onclick = () => overlay.remove();
-  document.body.appendChild(overlay);
-};
-const _render = render;
-render = function(){ _render(); loadImages(); };
-render();
 
-// ===== Dashboard + price history =====
-function renderDashboard(){
-  const value=cards.reduce((s,c)=>s+totalValue(c),0);
-  const paid=cards.reduce((s,c)=>s+totalPaid(c),0);
-  const count=cards.reduce((s,c)=>s+c.quantity,0);
-  const profit=value-paid, pct=paid?profit/paid*100:0;
-  const top=[...cards].sort((a,b)=>totalValue(b)-totalValue(a))[0];
-  const stats=[["Total Value",money(value)],["Total Paid",money(paid)],
-    ["Profit / Loss",(profit>=0?"+":"-")+money(Math.abs(profit))],
-    ["Return",(pct>=0?"+":"")+pct.toFixed(1)+"%"],
-    ["Cards Owned",count],["Unique Cards",cards.length],
-    ["Top Card",top?money(totalValue(top)):"-"]];
-  document.getElementById("stats").innerHTML=stats.map(([l,v])=>
-    `<div class="stat"><div class="stat-value">${v}</div><div class="stat-label">${l}</div></div>`).join("");
-  const rar={}; cards.forEach(c=>rar[c.rarity]=(rar[c.rarity]||0)+c.quantity);
-  const max=Math.max(1,...Object.values(rar));
-  document.getElementById("rarity-chart").innerHTML=Object.entries(rar).sort((a,b)=>b[1]-a[1]).map(([r,n])=>
-    `<div class="bar-row"><span class="bar-label">${escapeHtml(r)}</span><span class="bar-track"><span class="bar" style="width:${Math.round(n/max*100)}%"></span></span><span class="bar-count">${n}</span></div>`).join("");
-  document.getElementById("top5").innerHTML=[...cards].sort((a,b)=>totalValue(b)-totalValue(a)).slice(0,5)
-    .map((c,i)=>`<div class="check-row"><span>${i+1}. ${escapeHtml(c.name)}</span><b>${money(totalValue(c))}</b></div>`).join("");
-  drawChart(value);
+  document.addEventListener("keydown", (event) => {
+    const tag = event.target.tagName;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || event.target.isContentEditable) return;
+    if (document.querySelector("dialog[open]")) return;
+    if (event.key === "/") { event.preventDefault(); showView("collection"); $("search").focus(); }
+    else if (event.key.toLowerCase() === "n") { event.preventDefault(); openForm(); }
+    else if (event.key.toLowerCase() === "g") {
+      showView("collection");
+      setViewMode(state.prefs.view === "gallery" ? "table" : "gallery");
+    }
+    else if (event.key === "?") $("shortcuts-dialog").showModal();
+    else if (["1", "2", "3"].includes(event.key)) showView(VIEWS[Number(event.key) - 1]);
+  });
 }
-function drawChart(currentValue){
-  let hist=JSON.parse(localStorage.getItem("ygo-value-history")||"null");
-  if(!hist){
-    // Sample 30-day history for the demo; real snapshots replace it going forward.
-    hist=[]; let v=currentValue*0.88;
-    for(let d=30;d>=1;d--){ v*=1+(Math.sin(d)*0.006+0.004); hist.push({date:new Date(Date.now()-d*864e5).toISOString().slice(0,10),value:Math.round(v*100)/100,sample:true}); }
-  }
-  const today=new Date().toISOString().slice(0,10);
-  const last=hist[hist.length-1];
-  if(!last||last.date!==today) hist.push({date:today,value:currentValue});
-  else last.value=currentValue;
-  localStorage.setItem("ygo-value-history",JSON.stringify(hist.slice(-90)));
-  document.getElementById("chart-note").textContent="Daily snapshots save automatically. Early points are sample history for the demo.";
-  const cv=document.getElementById("price-chart"),ctx=cv.getContext("2d");
-  const W=cv.width,H=cv.height,pad=46; ctx.clearRect(0,0,W,H);
-  const vals=hist.map(h=>h.value),min=Math.min(...vals)*0.98,max=Math.max(...vals)*1.02;
-  ctx.strokeStyle="#334155";ctx.fillStyle="#94a3b8";ctx.font="13px system-ui";
-  for(let i=0;i<=4;i++){const y=pad+(H-2*pad)*i/4;const val=max-(max-min)*i/4;
-    ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-pad,y);ctx.stroke();
-    ctx.fillText("$"+Math.round(val),4,y+4);}
-  ctx.beginPath();ctx.strokeStyle="#f59e0b";ctx.lineWidth=3;
-  hist.forEach((h,i)=>{const x=pad+(W-2*pad)*i/Math.max(1,hist.length-1);
-    const y=pad+(H-2*pad)*(1-(h.value-min)/(max-min)); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
-  ctx.stroke();
-  ctx.lineTo(W-pad,H-pad);ctx.lineTo(pad,H-pad);ctx.closePath();
-  ctx.fillStyle="rgba(245,158,11,.18)";ctx.fill();
-  ctx.fillStyle="#e2e8f0";ctx.fillText(hist[0].date,pad,H-14);
-  const lastDate=hist[hist.length-1].date;ctx.fillText(lastDate,W-pad-72,H-14);
-}
-const _renderDash=render;
-render=function(){_renderDash();renderDashboard();};
-render();
 
-// ===== Advanced: deck, wishlist, sets, gallery, import =====
-let deck=JSON.parse(localStorage.getItem("ygo-deck")||"[]");
-let wishlist=JSON.parse(localStorage.getItem("ygo-wishlist")||"[]");
-const BANLIST={"Pot of Greed":"Forbidden","Graceful Charity":"Forbidden","Monster Reborn":"Limited","Change of Heart":"Limited","Raigeki":"Limited","Dark Hole":"Limited","Harpie's Feather Duster":"Limited","Card Destruction":"Limited"};
-window.addDeck=function(id){const c=cards.find(x=>x.id===id);if(!c)return;
-  if(deck.filter(n=>n===c.name).length>=3)return alert("Max 3 copies of a card in a deck");
-  deck.push(c.name);localStorage.setItem("ygo-deck",JSON.stringify(deck));renderAdvanced();};
-function renderAdvanced(){
-  document.getElementById("deck-count").textContent=deck.length;
-  const counts={};deck.forEach(n=>counts[n]=(counts[n]||0)+1);
-  document.getElementById("deck").innerHTML=deck.length?Object.entries(counts).map(([n,c])=>
-    `<div class="check-row"><span>${escapeHtml(n)} x${c} ${BANLIST[n]?`<b style="color:#fca5a5">${BANLIST[n]}</b>`:""}</span><button class="small secondary" onclick="removeDeck('${escapeHtml(n).replace(/'/g,"\\'")}')">Remove</button></div>`).join("")
-    +`<p class="muted">${deck.length>=40&&deck.length<=60?"Legal deck size ✓":"Deck must be 40-60 cards"}</p>`
-    :"<p class='muted'>Deck is empty.</p>";
-  document.getElementById("wishlist").innerHTML=wishlist.length?wishlist.map((w,i)=>
-    `<div class="check-row"><span>${escapeHtml(w.name)}</span><b>Target ${money(w.price)}</b><button class="small secondary" onclick="removeWish(${i})">Remove</button></div>`).join("")
-    :"<p class='muted'>No wishlist cards yet.</p>";
-  const sets={};cards.forEach(c=>{const s=(c.setCode||"").split("-")[0];if(s)sets[s]=(sets[s]||0)+1;});
-  document.getElementById("sets").innerHTML=Object.entries(sets).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([s,n])=>
-    `<div class="bar-row"><span class="bar-label">${escapeHtml(s)}</span><span class="bar-track"><span class="bar" style="width:${Math.min(100,n*8)}%"></span></span><span class="bar-count">${n}</span></div>`).join("");
+/* ---------- Init ---------- */
+function init() {
+  buildRarityOptions();
+  if ([...$("sort").options].some((o) => o.value === state.prefs.sort)) $("sort").value = state.prefs.sort;
+  bindEvents();
+  renderAll();
+  showView(location.hash.slice(1) || state.prefs.tab || "dashboard");
 }
-window.removeDeck=function(name){const i=deck.indexOf(name);if(i>=0)deck.splice(i,1);localStorage.setItem("ygo-deck",JSON.stringify(deck));renderAdvanced();};
-window.removeWish=function(i){wishlist.splice(i,1);localStorage.setItem("ygo-wishlist",JSON.stringify(wishlist));renderAdvanced();};
-document.getElementById("wish-add").onclick=()=>{
-  const name=document.getElementById("wish-name").value.trim();if(!name)return;
-  wishlist.push({name,price:Number(document.getElementById("wish-price").value)||0});
-  localStorage.setItem("ygo-wishlist",JSON.stringify(wishlist));renderAdvanced();};
-document.getElementById("gallery-btn").onclick=()=>document.body.classList.toggle("gallery");
-document.getElementById("ygo-import").addEventListener("change",e=>{
-  const f=e.target.files[0];if(!f)return;f.text().then(t=>{
-    let added=0;t.trim().split(/\r?\n/).slice(1).forEach(line=>{
-      const c=line.split(",").map(x=>x.replace(/^"|"$/g,"").trim());
-      if(c[0]){cards.push({id:Date.now()+added,name:c[0],setCode:c[1]||"",rarity:c[2]||"Common",quantity:Number(c[3])||1,paid:Number(c[4])||0,value:Number(c[5])||0});added++;}});
-    save();render();alert(`Imported ${added} cards`);});});
-const _renderAdv=render;render=function(){_renderAdv();renderAdvanced();};render();
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { SAMPLE, IMG_MAP, BANLIST, cleanName, slug, num, money, signedMoney,
+    escapeHtml, totalValue, totalPaid, gain, gainPct, banStatus, collectionTotals,
+    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards };
+}

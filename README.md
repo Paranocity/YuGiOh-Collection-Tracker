@@ -1,23 +1,91 @@
-# Yu-Gi-Oh! Collection Tracker
+# Red-Eyes Vault — Yu-Gi-Oh! Collection Tracker
 
-A small web app for tracking a Yu-Gi-Oh! card collection: what you own, what you paid, what it's worth now, and your total gain or loss.
+A premium, Red-Eyes Black Dragon themed web app for tracking a Yu-Gi-Oh! card
+collection: what you own, what you paid, what it's worth now, and your total
+gain or loss — plus deck building, a wishlist, and value insights.
+
+No frameworks, no build step, no dependencies. Just HTML, CSS, and vanilla
+JavaScript, deployable as-is on GitHub Pages.
+
+## Sample-data honesty note
+
+The seeded collection mixes real and demo data, and the app says so on the
+dashboard:
+
+- **The top 4 cards are the owner's real cards** — Blue-Eyes White Dragon
+  [Ghost] ($717), Injection Fairy Lily ($399.80), Helpoemer ($350), and
+  Tyrant Dragon ($169).
+- **The other 108 seeded cards are sample placeholders** with invented
+  prices, included so the dashboard, charts, and gallery have something to
+  show. Edit or delete them and add your own cards; a banner counts how many
+  placeholders remain.
+- The value-history chart starts with 30 days of labeled sample history;
+  real daily snapshots replace it going forward.
+- Banlist flags cover a small known list (Forbidden / Limited), not the full
+  official list — always check the official banlist before an event.
+- "Sets in collection" shows unique cards, copies, and value per set-code
+  prefix. It does not claim a set-completion percentage, because that would
+  require each set's full card list.
 
 ## Features
 
-- Add and edit cards (name, set code, rarity, quantity)
-- Track price paid vs. current value, with gain/loss per card
-- Search by name, set code, or rarity
-- Sort by value, name, or biggest gain
-- Collection summary: total value and top card
-- Export the collection to CSV (opens in Excel)
-- Saves automatically in the browser with `localStorage`
-- Sample collection included, with a one-click reset
+### Dashboard
+- Hero with total collection value, gain on known cost basis, and a top-card
+  spotlight
+- Stat cards: total value, cost basis, gain/loss, return %, copies, unique
+  cards, average value per copy, trade/sale value
+- Value-history line chart (HiDPI canvas, hover tooltip, daily snapshots)
+- Top 5 cards with share-of-vault %, biggest gainers, biggest dips
+- Value-by-rarity and rarity-count breakdowns
+
+> Gain/return only count cards with a recorded purchase price, so cards with
+> unknown cost never fake a profit.
+
+### Collection
+- Add / edit / delete cards with name, set code, rarity, condition, edition,
+  quantity, paid vs. value, notes, and **for-trade / for-sale flags**
+- Card detail dialog (big art, gain, share of vault, banlist status, quick
+  actions)
+- Live search (debounced), rarity filter, flag filter (trade, sale,
+  banlist-flagged, in profit, under water), and 7 sort orders
+- Table and gallery views (remembered between visits), quantity steppers
+- Local card art from `images/` with YGOPRODeck fallback; unknown cards are
+  looked up via the free YGOPRODeck API and cached
+- CSV export and import (proper quoted-CSV parsing, flexible headers,
+  undoable), reset-to-sample with undo, delete with undo
+
+### Deck & Wishlist
+- Deck builder with 40–60 legality meter, banlist violation warnings
+  (Forbidden/Limited/max-3), estimated deck value, rarity mix, copy-count
+  histogram, copy/download deck list
+- Wishlist with target prices, target total, "already owned" detection, and
+  an **Acquired** flow that pre-fills the add-card form
+- Sets-in-collection insights per set-code prefix
+
+### Everywhere
+- Sticky header with tab navigation (Dashboard / Collection / Deck &
+  Wishlist), hash routing (`#dashboard`, `#collection`, `#deck`)
+- Toast notifications with Undo, custom confirm dialogs (no `alert()`)
+- Share/print collection summary (Web Share API with clipboard fallback,
+  print stylesheet)
+- Keyboard shortcuts: `/` search, `N` new card, `1`–`3` sections, `G`
+  gallery/table, `?` shortcut panel, `Esc` close dialog
+- Responsive down to phones (no table overflow), accessible labels, focus
+  states, ARIA tabs, reduced-motion support
+- Everything saves automatically in `localStorage`; nothing is uploaded
+
+## Data & compatibility
+
+Existing saved data keeps working. The original keys and shapes are
+preserved — `yugioh-collection-v3` (cards), `ygo-deck` (card names),
+`ygo-wishlist`, `ygo-value-history`, `ygo-img-cache` — and new card fields
+(`condition`, `edition`, `forTrade`, `forSale`, `notes`) are optional with
+safe defaults, so older saves migrate in place without losing anything.
+Deleting every card now stays deleted (the sample no longer resurrects).
 
 ## How to run
 
-No install needed. Open `index.html` in any browser.
-
-Or serve it locally:
+No install needed. Open `index.html` in any browser, or serve it locally:
 
 ```bash
 python3 -m http.server 8000
@@ -26,21 +94,12 @@ python3 -m http.server 8000
 
 ## Tech
 
-- HTML, CSS, vanilla JavaScript
-- No frameworks, no build step
-
-## What I practiced
-
-- CRUD operations and form validation
-- Sorting, filtering, and summary calculations
-- CSV export for spreadsheet workflows
-
-## Roadmap
-
-- [ ] Import collection from CSV
-- [ ] Price history per card
-- [ ] Condition / grading fields (raw, PSA, etc.)
-- [ ] Wishlist with target prices
+- HTML, CSS (custom properties, no preprocessor), vanilla JavaScript
+- `app.js` is organized into seed data → pure utilities → store →
+  rendering → actions/events, with pure logic exportable for Node tests
+  (`node --check app.js`, `require("./app.js")`)
+- Card images: local copies in `images/`, falling back to
+  `images.ygoprodeck.com`; unknown-card lookup via `db.ygoprodeck.com`
 
 ## Author
 
