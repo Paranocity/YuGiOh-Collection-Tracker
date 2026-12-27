@@ -726,7 +726,7 @@ describe("PWA shell (static files)", () => {
     const sw = read("sw.js");
     assert.match(sw, /rev-shell-\$\{SW_VERSION\}/);
     assert.match(sw, /rev-art-\$\{SW_VERSION\}/);
-    for (const file of ["./index.html", "./style.css?v=20261227-pyros-collection", "./app.js?v=20261227-pyros-collection",
+    for (const file of ["./index.html", "./style.css?v=20261227-collection-layout", "./app.js?v=20261227-collection-layout",
                         "./manifest.webmanifest", "./icon.svg",
                         "./banlist-snapshot.json"]) {
       assert.ok(sw.includes(`"${file}"`), `precache missing ${file}`);
@@ -810,4 +810,14 @@ test("rename: Pyros Collection, legacy red-eyes-vault backups still import", () 
   const html = fs2.readFileSync(path2.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /<title>Pyros Collection/);
   assert.equal(html.includes("Red-Eyes Vault"), false);
+});
+
+test("mobile collection entries are full-width card rows (no column squeeze)", () => {
+  const fs2 = require("node:fs"); const path2 = require("node:path");
+  const css = fs2.readFileSync(path2.join(__dirname, "..", "style.css"), "utf8");
+  assert.match(css, /\.table-wrap tbody tr \{[^}]*display: grid;[^}]*width: 100%;/s);
+  assert.equal(css.includes("table-layout: fixed"), false);
+  const app = fs2.readFileSync(path2.join(__dirname, "..", "app.js"), "utf8");
+  assert.match(app, /data-label="Qty"/);
+  assert.match(app, /data-label="Value"/);
 });

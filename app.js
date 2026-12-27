@@ -1074,16 +1074,16 @@ function renderCollection() {
         <div><button type="button" class="card-name-btn" data-action="details" data-id="${c.id}">${escapeHtml(c.name)}</button>
         ${c.condition || c.edition ? `<div class="card-sub">${escapeHtml([c.edition, c.condition].filter(Boolean).join(" · "))}</div>` : ""}
         ${flagBadges(c)}</div></div></td>
-      <td class="col-set">${escapeHtml(c.setCode || "—")}</td>
-      <td class="col-rarity">${rarityBadge(c.rarity)}</td>
-      <td class="num"><span class="qty-stepper">
+      <td class="col-set" data-label="Set">${escapeHtml(c.setCode || "—")}</td>
+      <td class="col-rarity" data-label="Rarity">${rarityBadge(c.rarity)}</td>
+      <td class="num" data-label="Qty"><span class="qty-stepper">
         <button type="button" data-action="qty-dec" data-id="${c.id}" aria-label="Decrease quantity of ${escapeHtml(c.name)}">−</button>
         <span>${c.quantity}</span>
         <button type="button" data-action="qty-inc" data-id="${c.id}" aria-label="Increase quantity of ${escapeHtml(c.name)}">+</button>
       </span></td>
-      <td class="num col-paid">${hasPaid(c) ? money(totalPaid(c)) : "—"}</td>
-      <td class="num"><strong>${money(totalValue(c))}</strong>${c.quantity > 1 ? `<div class="card-sub">${money(c.value)} ea</div>` : ""}</td>
-      <td class="num col-gain">${gainHTML(c)}${gainPct(c) != null ? `<div class="card-sub">${gainPct(c) >= 0 ? "+" : ""}${gainPct(c).toFixed(0)}%</div>` : ""}</td>
+      <td class="num col-paid" data-label="Paid">${hasPaid(c) ? money(totalPaid(c)) : "—"}</td>
+      <td class="num" data-label="Value"><strong>${money(totalValue(c))}</strong>${c.quantity > 1 ? `<div class="card-sub">${money(c.value)} ea</div>` : ""}</td>
+      <td class="num col-gain" data-label="Gain / loss">${gainHTML(c)}${gainPct(c) != null ? `<div class="card-sub">${gainPct(c) >= 0 ? "+" : ""}${gainPct(c).toFixed(0)}%</div>` : ""}</td>
       <td>${rowActions(c)}</td>
     </tr>`).join("");
 
