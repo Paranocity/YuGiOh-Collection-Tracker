@@ -114,3 +114,8 @@ tbody tr:hover{background:rgba(249,115,22,.14)}
 .thumb:hover{box-shadow:0 0 24px rgba(249,115,22,.95)}
 #price-chart{background:#140606;border-color:#991b1b}
 footer{color:#fca5a5}
+body.gallery table,body.gallery thead{display:block}
+body.gallery tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+body.gallery tr{display:block;border:2px solid #dc2626;border-radius:14px;padding:10px;background:#1a0808}
+body.gallery td{display:block;border:0}
+body.gallery .thumb{width:100%;height:auto;aspect-ratio:59/86}

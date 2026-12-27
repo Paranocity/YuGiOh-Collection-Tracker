@@ -87,6 +87,22 @@
     <p id="empty" hidden>No cards match. Add one above or clear your search.</p>
     <p class="muted" id="summary"></p>
   </section>
+
+  <section class="card" id="advanced">
+    <h2>Deck Builder, Wishlist &amp; Sets</h2>
+    <div class="row">
+      <button type="button" id="gallery-btn" class="secondary">Toggle Gallery / Table View</button>
+      <label>Import collection CSV <input id="ygo-import" type="file" accept=".csv"></label>
+    </div>
+    <h3>My Deck (<span id="deck-count">0</span>/40-60)</h3>
+    <p class="muted">Use “Deck” on a card below to add it. Banlist check flags known limited/forbidden cards.</p>
+    <div id="deck"></div>
+    <h3>Wishlist</h3>
+    <div class="row"><input id="wish-name" placeholder="Card you want"><input id="wish-price" type="number" step="0.01" placeholder="Target $"><button type="button" id="wish-add">Add to Wishlist</button></div>
+    <div id="wishlist"></div>
+    <h3>Set Completion</h3>
+    <div id="sets"></div>
+  </section>
 </main>
 
 <footer><p>Built by Binyam Dirar — Yu-Gi-Oh! collector.</p></footer>

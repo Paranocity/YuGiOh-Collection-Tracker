@@ -170,7 +170,7 @@ function render() {
       <td>${money(totalValue(c))}</td>
       <td>${c.paid ? (gain(c) >= 0 ? "+" : "-") + money(Math.abs(gain(c))) : "-"}</td>
       <td>
-        <button class="small secondary" onclick="editCard(${c.id})">Edit</button>
+        <button class="small" onclick="addDeck(${c.id})">Deck</button><button class="small secondary" onclick="editCard(${c.id})">Edit</button>
         <button class="small secondary" onclick="deleteCard(${c.id})">Delete</button>
       </td>
     </tr>`).join("");
@@ -270,7 +270,7 @@ render();
 // Card images from the free YGOPRODeck database, cached in the browser
 const imgCache = JSON.parse(localStorage.getItem("ygo-img-cache") || "{}");
 async function loadImages(){
-  for (const img of document.querySelectorAll("img.thumb[data-card]")) {
+  for (const img of document.querySelectorAll("img.thumb[data-card]")) { if (img.getAttribute("src")) continue;
     const name = cleanName(img.dataset.card);
     if (imgCache[name]) { img.src = imgCache[name]; continue; }
     try {
@@ -349,3 +349,39 @@ function drawChart(currentValue){
 const _renderDash=render;
 render=function(){_renderDash();renderDashboard();};
 render();
+
+// ===== Advanced: deck, wishlist, sets, gallery, import =====
+let deck=JSON.parse(localStorage.getItem("ygo-deck")||"[]");
+let wishlist=JSON.parse(localStorage.getItem("ygo-wishlist")||"[]");
+const BANLIST={"Pot of Greed":"Forbidden","Graceful Charity":"Forbidden","Monster Reborn":"Limited","Change of Heart":"Limited","Raigeki":"Limited","Dark Hole":"Limited","Harpie's Feather Duster":"Limited","Card Destruction":"Limited"};
+window.addDeck=function(id){const c=cards.find(x=>x.id===id);if(!c)return;
+  if(deck.filter(n=>n===c.name).length>=3)return alert("Max 3 copies of a card in a deck");
+  deck.push(c.name);localStorage.setItem("ygo-deck",JSON.stringify(deck));renderAdvanced();};
+function renderAdvanced(){
+  document.getElementById("deck-count").textContent=deck.length;
+  const counts={};deck.forEach(n=>counts[n]=(counts[n]||0)+1);
+  document.getElementById("deck").innerHTML=deck.length?Object.entries(counts).map(([n,c])=>
+    `<div class="check-row"><span>${escapeHtml(n)} x${c} ${BANLIST[n]?`<b style="color:#fca5a5">${BANLIST[n]}</b>`:""}</span><button class="small secondary" onclick="removeDeck('${escapeHtml(n).replace(/'/g,"\\'")}')">Remove</button></div>`).join("")
+    +`<p class="muted">${deck.length>=40&&deck.length<=60?"Legal deck size ✓":"Deck must be 40-60 cards"}</p>`
+    :"<p class='muted'>Deck is empty.</p>";
+  document.getElementById("wishlist").innerHTML=wishlist.length?wishlist.map((w,i)=>
+    `<div class="check-row"><span>${escapeHtml(w.name)}</span><b>Target ${money(w.price)}</b><button class="small secondary" onclick="removeWish(${i})">Remove</button></div>`).join("")
+    :"<p class='muted'>No wishlist cards yet.</p>";
+  const sets={};cards.forEach(c=>{const s=(c.setCode||"").split("-")[0];if(s)sets[s]=(sets[s]||0)+1;});
+  document.getElementById("sets").innerHTML=Object.entries(sets).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([s,n])=>
+    `<div class="bar-row"><span class="bar-label">${escapeHtml(s)}</span><span class="bar-track"><span class="bar" style="width:${Math.min(100,n*8)}%"></span></span><span class="bar-count">${n}</span></div>`).join("");
+}
+window.removeDeck=function(name){const i=deck.indexOf(name);if(i>=0)deck.splice(i,1);localStorage.setItem("ygo-deck",JSON.stringify(deck));renderAdvanced();};
+window.removeWish=function(i){wishlist.splice(i,1);localStorage.setItem("ygo-wishlist",JSON.stringify(wishlist));renderAdvanced();};
+document.getElementById("wish-add").onclick=()=>{
+  const name=document.getElementById("wish-name").value.trim();if(!name)return;
+  wishlist.push({name,price:Number(document.getElementById("wish-price").value)||0});
+  localStorage.setItem("ygo-wishlist",JSON.stringify(wishlist));renderAdvanced();};
+document.getElementById("gallery-btn").onclick=()=>document.body.classList.toggle("gallery");
+document.getElementById("ygo-import").addEventListener("change",e=>{
+  const f=e.target.files[0];if(!f)return;f.text().then(t=>{
+    let added=0;t.trim().split(/\r?\n/).slice(1).forEach(line=>{
+      const c=line.split(",").map(x=>x.replace(/^"|"$/g,"").trim());
+      if(c[0]){cards.push({id:Date.now()+added,name:c[0],setCode:c[1]||"",rarity:c[2]||"Common",quantity:Number(c[3])||1,paid:Number(c[4])||0,value:Number(c[5])||0});added++;}});
+    save();render();alert(`Imported ${added} cards`);});});
+const _renderAdv=render;render=function(){_renderAdv();renderAdvanced();};render();
