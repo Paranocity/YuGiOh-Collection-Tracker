@@ -21,8 +21,14 @@ dashboard:
   placeholders remain.
 - The value-history chart starts with 30 days of labeled sample history;
   real daily snapshots replace it going forward.
-- Banlist flags cover a small known list (Forbidden / Limited), not the full
-  official list — always check the official banlist before an event.
+- Banlist flags use the full TCG list from the YGOPRODeck API
+  (`cardinfo.php?banlist=tcg`: Forbidden / Limited / Semi-Limited), cached
+  in `localStorage` (`ygo-banlist-v1`) for 7 days with
+  stale-while-revalidate. Offline, a bundled snapshot
+  (`banlist-snapshot.json`, 253 entries generated 2026-12-27 from that API)
+  is used; if that also fails, a hardcoded 8-card fallback applies and the
+  UI labels it as a partial list. The deck panel always shows the format,
+  updated date and source — still check the official list before an event.
 - "Sets in collection" shows unique cards, copies, and value per set-code
   prefix. It does not claim a set-completion percentage, because that would
   require each set's full card list.
@@ -57,10 +63,10 @@ dashboard:
   undoable), reset-to-sample with undo, delete with undo
 
 ### Deck & Wishlist
-- Deck builder with 40–60 size meter, partial-banlist violation warnings
-  (Forbidden/Limited/max-3, from a small hardcoded list — not the full
-  official banlist), estimated deck value, rarity mix, copy-count
-  histogram, copy/download deck list
+- Deck builder with 40–60 size meter, full TCG banlist violation warnings
+  (Forbidden max 0 / Limited max 1 / Semi-Limited max 2 / otherwise max 3;
+  see the honesty note above for cache/snapshot/fallback), estimated deck
+  value, rarity mix, copy-count histogram, copy/download deck list
 - Wishlist with target prices, target total, "already owned" detection, and
   an **Acquired** flow that pre-fills the add-card form
 - Sets-in-collection insights per set-code prefix

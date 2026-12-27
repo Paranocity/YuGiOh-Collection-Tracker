@@ -59,7 +59,7 @@
       <div class="hero-copy">
         <p class="eyebrow">Potential, unleashed</p>
         <h1>Your collection,<br><span class="ember-text">burning bright.</span></h1>
-        <p class="hero-sub">Track what you own, what you paid, and what it is worth now — with deck size and partial-banlist flags, wishlist targets and value insights in one vault.</p>
+        <p class="hero-sub">Track what you own, what you paid, and what it is worth now — with deck size and TCG banlist flags, wishlist targets and value insights in one vault.</p>
         <div class="hero-value">
           <span class="hero-value-label">Total collection value</span>
           <span class="hero-value-amount" id="hero-total">—</span>
@@ -288,7 +288,8 @@
             <button type="button" class="btn btn-ghost btn-small btn-danger-ghost" id="deck-clear-btn">Clear</button>
           </div>
         </div>
-        <p class="muted small">Add cards with the “Deck” button in your collection. Banlist flags cover a small known list (Forbidden / Limited) — always check the official list before an event.</p>
+        <p class="muted small">Add cards with the “Deck” button in your collection.</p>
+        <p class="muted small" id="banlist-meta" aria-live="polite">Banlist: loading the full TCG list…</p>
         <div class="deck-meter" aria-hidden="true"><span id="deck-meter-fill"></span></div>
         <p class="deck-status" id="deck-status" aria-live="polite"></p>
         <div class="stat-grid stat-grid-small" id="deck-stats"></div>

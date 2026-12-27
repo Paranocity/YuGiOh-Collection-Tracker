@@ -11,6 +11,8 @@ const {
   IMG_MAP, KEYS, store,
   collectionTotals, deckReport, parseCSV, csvCell,
   normalizeCard, normalizeCards, escapeHtml,
+  banStatus, normalizeBanlistEntries, parseBanlistResponse,
+  validateBanlistRecord, resolveBanlist, BANLIST_TTL_MS,
 } = require("../app.js");
 
 describe("collectionTotals", () => {
@@ -118,16 +120,97 @@ describe("deckReport", () => {
     assert.deepEqual(deckReport(Array(3).fill("Kuriboh")).violations, []);
   });
 
-  // TODO: Semi-Limited (max 2) is not supported yet — the hardcoded
-  // BANLIST has only Forbidden/Limited entries, so deckReport has no
-  // Semi-Limited branch. When the full banlist lands, a Semi-Limited
-  // card at 3 copies should produce a violation and 2 copies should not.
-  test("Semi-Limited cards over 2 copies are flagged",
-    { skip: "TODO: Semi-Limited unsupported — BANLIST has no Semi-Limited entries yet" },
-    () => {
-      const r = deckReport(Array(3).fill("Some Semi-Limited Card"));
-      assert.match(r.violations.join("; "), /Semi-Limited \(max 2, deck has 3\)/);
+  test("Semi-Limited cards over 2 copies are flagged", () => {
+    const banlist = { "some semi-limited card": "Semi-Limited" };
+    assert.deepEqual(
+      deckReport(Array(2).fill("Some Semi-Limited Card"), banlist).violations, []);
+    const r = deckReport(Array(3).fill("Some Semi-Limited Card"), banlist);
+    assert.equal(r.violations.length, 1);
+    assert.match(r.violations[0], /Semi-Limited \(max 2, deck has 3\)/);
+  });
+
+  test("deckReport honors a supplied full banlist over the hardcoded 8", () => {
+    // Monster Reborn is Limited in the hardcoded fallback but absent
+    // from this supplied list, so 2 copies must not be flagged.
+    assert.deepEqual(deckReport(["Monster Reborn", "Monster Reborn"], {}).violations, []);
+    const full = { "abyss dweller": "Forbidden" };
+    assert.match(deckReport(["Abyss Dweller"], full).violations[0], /Forbidden/);
+  });
+});
+
+describe("full banlist (parse / normalize / resolve)", () => {
+  test("parseBanlistResponse maps ban_tcg and ignores junk", () => {
+    const entries = parseBanlistResponse({ data: [
+      { name: "Pot of Greed", banlist_info: { ban_tcg: "Forbidden" } },
+      { name: "Harpie's Feather Duster", banlist_info: { ban_tcg: "Limited" } },
+      { name: "OCG Only", banlist_info: { ban_ocg: "Forbidden" } },
+      { name: "Bogus", banlist_info: { ban_tcg: "Banned-ish" } },
+      { banlist_info: { ban_tcg: "Limited" } },
+      null,
+    ]});
+    assert.deepEqual(entries, {
+      "pot of greed": "Forbidden",
+      "harpie's feather duster": "Limited",
     });
+    assert.deepEqual(parseBanlistResponse(null), {});
+    assert.deepEqual(parseBanlistResponse({ error: "nope" }), {});
+  });
+
+  test("banStatus folds case, curly apostrophes, brackets and aliases", () => {
+    const banlist = normalizeBanlistEntries({
+      "Harpie's Feather Duster": "Limited",
+      "Dragon Master Knight": "Forbidden",
+      "The Winged Dragon of Ra - Sphere Mode": "Limited",
+    });
+    assert.equal(banStatus("harpie’s feather duster", banlist), "Limited");
+    assert.equal(banStatus("Master of Dragon Soldier", banlist), "Forbidden");
+    assert.equal(banStatus("The Winged Dragon of Ra – Sphere Mode [Ghost]", banlist), "Limited");
+    assert.equal(banStatus("Kuriboh", banlist), null);
+    assert.equal(banStatus("Pot of Greed"), "Forbidden"); // default hardcoded
+  });
+
+  test("normalizeBanlistEntries drops invalid statuses", () => {
+    assert.deepEqual(
+      normalizeBanlistEntries({ A: "Forbidden", B: "Whatever", C: 3 }),
+      { a: "Forbidden" });
+    assert.deepEqual(normalizeBanlistEntries(null), {});
+  });
+
+  test("validateBanlistRecord: fresh inside 7 days, stale after", () => {
+    const now = Date.parse("2026-12-27T00:00:00Z");
+    const rec = (daysAgo) => ({ format: "tcg",
+      fetchedAt: new Date(now - daysAgo * 864e5).toISOString(),
+      entries: { "pot of greed": "Forbidden" } });
+    assert.equal(validateBanlistRecord(rec(1), now).fresh, true);
+    assert.equal(validateBanlistRecord(rec(8), now).fresh, false);
+    assert.equal(BANLIST_TTL_MS, 7 * 24 * 60 * 60 * 1000);
+    assert.equal(validateBanlistRecord({ format: "ocg", fetchedAt: rec(0).fetchedAt, entries: rec(0).entries }, now), null);
+    assert.equal(validateBanlistRecord({ format: "tcg", fetchedAt: "junk", entries: rec(0).entries }, now), null);
+    assert.equal(validateBanlistRecord({ format: "tcg", fetchedAt: rec(0).fetchedAt, entries: {} }, now), null);
+    assert.equal(validateBanlistRecord(null, now), null);
+  });
+
+  test("resolveBanlist priority: fresh > stale > snapshot > hardcoded 8", () => {
+    const now = Date.parse("2026-12-27T00:00:00Z");
+    const rec = (daysAgo, key) => ({ format: "tcg",
+      fetchedAt: new Date(now - daysAgo * 864e5).toISOString(),
+      entries: { [key]: "Limited" } });
+    const snap = { format: "tcg", generatedAt: new Date(now - 30 * 864e5).toISOString(),
+                   entries: { "snapshot card": "Forbidden" } };
+    let r = resolveBanlist({ cache: rec(1, "fresh card"), snapshot: snap, now });
+    assert.equal(r.entries["fresh card"], "Limited");
+    assert.equal(r.full, true); assert.equal(r.stale, false);
+    r = resolveBanlist({ cache: rec(9, "stale card"), snapshot: snap, now });
+    assert.equal(r.entries["stale card"], "Limited");   // stale cache beats snapshot
+    assert.equal(r.stale, true);
+    r = resolveBanlist({ cache: null, snapshot: snap, now });
+    assert.equal(r.entries["snapshot card"], "Forbidden");
+    assert.equal(r.source, "bundled snapshot");
+    r = resolveBanlist({ cache: { junk: true }, snapshot: null, now });
+    assert.equal(r.full, false);
+    assert.equal(Object.keys(r.entries).length, 8);
+    assert.equal(r.entries["pot of greed"], "Forbidden");
+  });
 });
 
 describe("parseCSV / csvCell", () => {
@@ -251,6 +334,7 @@ describe("storage + compatibility guards", () => {
     assert.equal(KEYS.wishlist, "ygo-wishlist");
     assert.equal(KEYS.history, "ygo-value-history");
     assert.equal(KEYS.imgCache, "ygo-img-cache");
+    assert.equal(KEYS.banlist, "ygo-banlist-v1");
   });
 
   test("store.set reports failure (false) when storage is unavailable", () => {

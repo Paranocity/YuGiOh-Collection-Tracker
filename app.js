@@ -165,6 +165,7 @@ const KEYS = {
   history: "ygo-value-history",    // [{date, value, sample?}]
   imgCache: "ygo-img-cache",       // {cardName: imageUrl}
   prefs: "ygo-ui-prefs",           // {view, sort, tab}
+  banlist: "ygo-banlist-v1",       // {format:"tcg", fetchedAt, entries:{imgKey:status}}
 };
 
 /* ---------- 2. Utilities (pure, unit-testable) ---------- */
@@ -188,7 +189,60 @@ const totalPaid = (c) => num(c.paid) * Math.max(0, num(c.quantity));
 const hasPaid = (c) => num(c.paid) > 0;
 const gain = (c) => totalValue(c) - totalPaid(c);
 const gainPct = (c) => (hasPaid(c) ? (gain(c) / totalPaid(c)) * 100 : null);
-const banStatus = (name) => BANLIST[cleanName(name)] || null;
+/* Banlist entries are keyed by imgKey (lowercase, dash/apostrophe
+   variants folded) so "Harpie’s Feather Duster", bracketed suffixes
+   and NAME_ALIASES all resolve. banStatus/deckReport accept any
+   banlist map (display-name or normalized keys) and stay pure. */
+const BAN_STATUSES = ["Forbidden", "Limited", "Semi-Limited"];
+const BANLIST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+function normalizeBanlistEntries(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [name, status] of Object.entries(raw)) {
+    if (BAN_STATUSES.includes(status) && name) out[imgKey(name)] = status;
+  }
+  // Alias keys: if the canonical name is listed, its alias resolves too.
+  for (const [alias, canonical] of Object.entries(NAME_ALIASES)) {
+    const st = out[imgKey(canonical)];
+    if (st && !out[imgKey(alias)]) out[imgKey(alias)] = st;
+  }
+  return out;
+}
+function banStatus(name, banlist = BANLIST) {
+  if (!banlist || typeof banlist !== "object") return null;
+  return banlist[cleanName(name)]
+    || banlist[imgKey(name)]
+    || banlist[imgKey(NAME_ALIASES[cleanName(name)] || "")]
+    || null;
+}
+/** YGOPRODeck cardinfo.php?banlist=tcg payload -> normalized entries. */
+function parseBanlistResponse(json) {
+  const out = {};
+  for (const card of Array.isArray(json?.data) ? json.data : []) {
+    const status = card?.banlist_info?.ban_tcg;
+    if (card?.name && BAN_STATUSES.includes(status)) out[imgKey(card.name)] = status;
+  }
+  return normalizeBanlistEntries(out);
+}
+/** Validate a cached/snapshot banlist object; null if unusable. */
+function validateBanlistRecord(record, now = Date.now()) {
+  if (!record || typeof record !== "object" || record.format !== "tcg") return null;
+  const entries = normalizeBanlistEntries(record.entries);
+  const at = Date.parse(record.fetchedAt || record.generatedAt || "");
+  if (!Object.keys(entries).length || !Number.isFinite(at)) return null;
+  return { entries, fetchedAt: new Date(at).toISOString(),
+           fresh: now - at >= 0 && now - at < BANLIST_TTL_MS };
+}
+/** Priority: fresh cache > stale cache > bundled snapshot > hardcoded 8. */
+function resolveBanlist({ cache = null, snapshot = null, now = Date.now() } = {}) {
+  const c = validateBanlistRecord(cache, now);
+  if (c) return { ...c, source: c.fresh ? "YGOPRODeck API (cached)" : "YGOPRODeck API (stale cache)",
+                  full: true, stale: !c.fresh };
+  const snap = validateBanlistRecord(snapshot, now);
+  if (snap) return { ...snap, source: "bundled snapshot", full: true, stale: true };
+  return { entries: normalizeBanlistEntries(BANLIST), fetchedAt: null,
+           source: "hardcoded fallback (8 cards)", full: false, stale: true, fresh: false };
+}
 
 /** Collection totals. Gain/return only count cards with a known cost
  *  basis (paid > 0), so cards with unknown cost don't fake a profit. */
@@ -210,14 +264,15 @@ function collectionTotals(cards) {
 }
 
 /** Deck legality + banlist violations from a list of card names. */
-function deckReport(deck) {
+function deckReport(deck, banlist = BANLIST) {
   const counts = {};
   deck.forEach((n) => { counts[n] = (counts[n] || 0) + 1; });
   const violations = [];
   for (const [name, count] of Object.entries(counts)) {
-    const status = banStatus(name);
+    const status = banStatus(name, banlist);
     if (status === "Forbidden") violations.push(`${name} is Forbidden`);
     else if (status === "Limited" && count > 1) violations.push(`${name} is Limited (max 1, deck has ${count})`);
+    else if (status === "Semi-Limited" && count > 2) violations.push(`${name} is Semi-Limited (max 2, deck has ${count})`);
     else if (count > 3) violations.push(`${name} exceeds 3 copies (${count})`);
   }
   return {
@@ -329,6 +384,7 @@ const state = {
   })(),
   imgCache: (() => { const c = store.get(KEYS.imgCache, {}); return c && typeof c === "object" ? c : {}; })(),
   prefs: Object.assign({ view: "table", sort: "value-desc", tab: "dashboard" }, store.get(KEYS.prefs, {})),
+  banlist: { entries: BANLIST, fetchedAt: null, source: "hardcoded fallback (8 cards)", full: false, stale: true },
   tab: "dashboard",
   chartPoints: [],
 };
@@ -361,6 +417,50 @@ function mappedImage(name) {
     || "";
 }
 function remoteImage(name) { return mappedImage(name) || state.imgCache[cleanName(name)] || ""; }
+
+/* ---------- Full TCG banlist (YGOPRODeck, cached) ----------
+   Priority: fresh cache > stale cache > bundled snapshot >
+   hardcoded 8. Stale-while-revalidate: whatever we have renders
+   immediately; a background fetch refreshes it when the cache is
+   missing or older than 7 days. One API request, cached locally. */
+const banlistEntries = () => state.banlist.entries;
+function banlistMetaText() {
+  const b = state.banlist;
+  const date = b.fetchedAt ? b.fetchedAt.slice(0, 10) : null;
+  return b.full
+    ? `Banlist: TCG, updated ${date} (${b.source}, ${Object.keys(b.entries).length} cards). Always check the official list before an event.`
+    : `Banlist: partial fallback list only (${b.source}) — the full TCG list could not be loaded yet. Always check the official list before an event.`;
+}
+function renderBanlistMeta() {
+  if (typeof document === "undefined") return;
+  const el = document.getElementById("banlist-meta");
+  if (el) el.textContent = banlistMetaText();
+}
+async function loadBanlist() {
+  const cache = store.get(KEYS.banlist, null);
+  let resolved = resolveBanlist({ cache });
+  if (resolved.full) { state.banlist = resolved; renderAll(); }
+  if (resolved.full && !resolved.stale) return;   // fresh cache: done
+  // No usable cache: try the bundled snapshot while the API loads.
+  if (!resolved.full) {
+    try {
+      const snap = await fetch("banlist-snapshot.json").then((r) => (r.ok ? r.json() : null));
+      const withSnap = resolveBanlist({ cache, snapshot: snap });
+      if (withSnap.full) { state.banlist = withSnap; resolved = withSnap; renderAll(); }
+    } catch { /* file:// or offline: hardcoded fallback stays, labeled */ }
+  }
+  try {
+    const json = await fetch("https://db.ygoprodeck.com/api/v7/cardinfo.php?banlist=tcg")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    const entries = parseBanlistResponse(json);
+    if (!Object.keys(entries).length) return;
+    const record = { format: "tcg", fetchedAt: new Date().toISOString(), entries };
+    store.set(KEYS.banlist, record);
+    state.banlist = { entries, fetchedAt: record.fetchedAt,
+      source: "YGOPRODeck API", full: true, stale: false };
+    renderAll();
+  } catch { /* keep stale cache / snapshot / hardcoded, honestly labeled */ }
+}
 /** "Master of Dragon Soldier" -> "MD"; skips filler words. */
 function cardInitials(name) {
   const words = cleanName(name).split(/[^A-Za-z0-9]+/)
@@ -451,7 +551,7 @@ const $ = (id) => document.getElementById(id);
 const rarityBadge = (r) => `<span class="badge badge-${slug(r)}">${escapeHtml(r)}</span>`;
 function flagBadges(c) {
   const flags = [];
-  const ban = banStatus(c.name);
+  const ban = banStatus(c.name, banlistEntries());
   if (ban) flags.push(`<span class="badge badge-ban">${ban}</span>`);
   if (c.forTrade) flags.push(`<span class="badge badge-flag">For trade</span>`);
   if (c.forSale) flags.push(`<span class="badge badge-flag-sale">For sale</span>`);
@@ -644,7 +744,7 @@ function visibleCards() {
     if (flag === "trade" && !c.forTrade) return false;
     if (flag === "sale" && !c.forSale) return false;
     if (flag === "trade-sale" && !c.forTrade && !c.forSale) return false;
-    if (flag === "banlist" && !banStatus(c.name)) return false;
+    if (flag === "banlist" && !banStatus(c.name, banlistEntries())) return false;
     if (flag === "gainers" && !(hasPaid(c) && gain(c) > 0)) return false;
     if (flag === "losers" && !(hasPaid(c) && gain(c) < 0)) return false;
     if (q && ![c.name, c.setCode, c.rarity, c.condition, c.edition, c.notes]
@@ -729,13 +829,15 @@ function deckCardValue(name) {
 }
 
 function renderDeckView() {
-  const report = deckReport(state.deck);
+  const report = deckReport(state.deck, banlistEntries());
   $("deck-count").textContent = `${report.total} / 40–60`;
   $("deck-meter-fill").style.width = `${Math.min(100, report.total / 60 * 100)}%`;
   const status = $("deck-status");
   if (!report.total) { status.textContent = "Deck is empty — add cards from your collection."; status.className = "deck-status warn"; }
   else if (report.violations.length) { status.textContent = `⚠ ${report.violations.join("; ")}`; status.className = "deck-status bad"; }
-  else if (report.legalSize) { status.textContent = "✓ Legal deck size, no flags in the partial banlist — check the official list."; status.className = "deck-status ok"; }
+  else if (report.legalSize) { status.textContent = state.banlist.full
+      ? "✓ Legal deck size, no banlist violations."
+      : "✓ Legal deck size, no flags in the partial banlist — check the official list."; status.className = "deck-status ok"; }
   else { status.textContent = report.total < 40
       ? `${40 - report.total} more card${40 - report.total === 1 ? "" : "s"} to reach the 40-card minimum.`
       : `${report.total - 60} over the 60-card maximum.`; status.className = "deck-status warn"; }
@@ -761,7 +863,7 @@ function renderDeckView() {
 
   $("deck").innerHTML = report.total
     ? Object.entries(report.counts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, count]) => {
-        const ban = banStatus(name), v = deckCardValue(name);
+        const ban = banStatus(name, banlistEntries()), v = deckCardValue(name);
         const match = state.cards.find((c) => cleanName(c.name) === cleanName(name));
         return `<div class="rank-row">
           ${match ? thumbHTML(match, { button: false, cls: "rank-thumb" }) : placeholderHTML(name, "rank-thumb")}
@@ -815,7 +917,7 @@ function renderNavCounts() {
   $("nav-collection-count").textContent = state.cards.length ? `(${state.cards.length})` : "";
   $("nav-deck-count").textContent = state.deck.length ? `(${state.deck.length})` : "";
 }
-function renderAll() { renderDashboard(); renderCollection(); renderDeckView(); renderNavCounts(); }
+function renderAll() { renderDashboard(); renderCollection(); renderDeckView(); renderNavCounts(); renderBanlistMeta(); }
 
 /* ---------- 6. Toasts, confirm, dialogs ---------- */
 function toast(message, action) {
@@ -851,7 +953,7 @@ function confirmDialog(title, text, yesLabel = "Confirm") {
 
 function openCardDialog(card) {
   const t = collectionTotals(state.cards);
-  const ban = banStatus(card.name);
+  const ban = banStatus(card.name, banlistEntries());
   const deckCopies = state.deck.filter((n) => n === card.name).length;
   $("dialog-body").innerHTML = `
     <button type="button" class="btn btn-ghost btn-icon dialog-close" data-action="dialog-close" aria-label="Close card details">✕</button>
@@ -869,7 +971,7 @@ function openCardDialog(card) {
           <dt>Gain / loss</dt><dd>${hasPaid(card) ? `${signedMoney(gain(card))} (${gainPct(card) >= 0 ? "+" : ""}${gainPct(card).toFixed(1)}%)` : "—"}</dd>
           ${card.edition ? `<dt>Edition</dt><dd>${escapeHtml(card.edition)}</dd>` : ""}
           ${card.condition ? `<dt>Condition</dt><dd>${escapeHtml(card.condition)}</dd>` : ""}
-          ${ban ? `<dt>Banlist</dt><dd><strong class="loss">${ban}</strong> (known list — check official)</dd>` : ""}
+          ${ban ? `<dt>Banlist</dt><dd><strong class="loss">${ban}</strong> (TCG, ${escapeHtml(state.banlist.source)}${state.banlist.fetchedAt ? `, updated ${state.banlist.fetchedAt.slice(0, 10)}` : ""} — check official)</dd>` : ""}
           <dt>In deck</dt><dd>${deckCopies} cop${deckCopies === 1 ? "y" : "ies"}</dd>
           ${card.notes ? `<dt>Notes</dt><dd>${escapeHtml(card.notes)}</dd>` : ""}
         </dl>
@@ -954,11 +1056,12 @@ function submitCardForm(event) {
 /* ---------- Actions ---------- */
 async function addToDeck(name) {
   const copies = state.deck.filter((n) => n === name).length;
-  const ban = banStatus(name);
+  const ban = banStatus(name, banlistEntries());
   if (copies >= 3) return toast(`Max 3 copies of ${name} in a deck.`);
-  if (ban === "Forbidden" || (ban === "Limited" && copies >= 1)) {
+  if (ban === "Forbidden" || (ban === "Limited" && copies >= 1)
+      || (ban === "Semi-Limited" && copies >= 2)) {
     const ok = await confirmDialog("Banlist warning",
-      `${name} is ${ban} on the known banlist. Add it anyway (casual play)?`, "Add anyway");
+      `${name} is ${ban} on the ${state.banlist.full ? "TCG" : "partial fallback"} banlist. Add it anyway (casual play)?`, "Add anyway");
     if (!ok) return;
   }
   state.deck.push(name);
@@ -1312,6 +1415,7 @@ function init() {
   if ([...$("sort").options].some((o) => o.value === state.prefs.sort)) $("sort").value = state.prefs.sort;
   bindEvents();
   renderAll();
+  loadBanlist();
   showView(location.hash.slice(1) || state.prefs.tab || "dashboard", { scrollTop: false });
 }
 
@@ -1322,5 +1426,7 @@ if (typeof document !== "undefined") {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { SAMPLE, IMG_MAP, NAME_ALIASES, BANLIST, cleanName, imgKey, cardInitials, slug, num, money, signedMoney,
     escapeHtml, totalValue, totalPaid, gain, gainPct, banStatus, collectionTotals,
-    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS };
+    deckReport, parseCSV, csvCell, normalizeCard, normalizeCards, store, KEYS,
+    BAN_STATUSES, BANLIST_TTL_MS, normalizeBanlistEntries, parseBanlistResponse,
+    validateBanlistRecord, resolveBanlist };
 }
